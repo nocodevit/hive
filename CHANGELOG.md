@@ -7,6 +7,13 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.42.14] — 2026-12-01
+
+##### 🔍 Chat
+- **Find in chat.** Click 🔍 at the top of a chat, or press ⌘F, and type. Every hit lights up, the counter shows where you are (3/12), and ↵ / ⇧↵ (or ↑ ↓) jump between hits. Esc closes it.
+
+---
+
 ## [2.42.13] — 2026-11-25
 
 ##### ⚡ Speed
