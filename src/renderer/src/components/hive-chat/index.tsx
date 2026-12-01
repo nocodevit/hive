@@ -1339,6 +1339,9 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
     }
     const onKey = (e: KeyboardEvent) => {
       if (!visible || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'f' || e.shiftKey || e.altKey) return
+      // Two chats can be on screen (agent + Butler): the focused one wins; with neither focused, the agent chat.
+      const focusedChat = (document.activeElement as HTMLElement | null)?.closest?.('[data-hive-chat]')?.getAttribute('data-hive-chat')
+      if (focusedChat ? focusedChat !== id : id === 'chat-butler') return
       e.preventDefault()
       open()
     }
@@ -1893,6 +1896,7 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
     } : null}>
     <HiveChatErrorBoundary>
     <div
+      data-hive-chat={id}
       onDragOver={e => e.preventDefault()}
       onDrop={handleDrop}
       style={{
