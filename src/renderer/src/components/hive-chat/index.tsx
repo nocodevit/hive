@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { CRUSH, CHAT, FONT_MONO, FONT_PROSE, accentTint, redact, configureRedact } from './crush-styles'
 import { VoiceGroup } from './VoiceGroup'
+import { ChatFind } from './ChatFind'
 import { ModelSwitchModal, modelLabel } from './ModelSwitch'
 import { PumpkinSend, useHalloween } from './PumpkinSend'
 import { SucculentSend, useBotanic } from './SucculentSend'
@@ -1326,6 +1327,27 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
+  const [findOpen, setFindOpen] = useState(false)
+  useEffect(() => {
+    const open = () => {
+      setFindOpen(true)
+      window.dispatchEvent(new CustomEvent('hive:chat-find-focus'))
+    }
+    const onEvent = (e: Event) => {
+      const a = (e as CustomEvent).detail?.agentId
+      if (a && (id === `chat-${a}` || id === a)) open()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (!visible || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'f' || e.shiftKey || e.altKey) return
+      e.preventDefault()
+      open()
+    }
+    window.addEventListener('hive:chat-find', onEvent)
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('hive:chat-find', onEvent); window.removeEventListener('keydown', onKey) }
+  }, [id, visible])
+  useEffect(() => { if (!visible) setFindOpen(false) }, [visible])
+
   // Listen for App.tsx's refresh button — `hive:reopen-chooser` event
   // flips this panel back to StartChooser so the user can pick Resume /
   // Compact+Resume / Start new / Fork. Without this listener, the old
@@ -1905,6 +1927,8 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
          height exceeds the viewport, it shrinks + scrolls internally and
          the input pins to the viewport bottom. */}
       {restoring && timeline.length === 0 && <LoadingLastSession />}
+      <div style={{ flex: '1 1 auto', minHeight: 0, position: 'relative', display: 'flex', flexDirection: 'column' }}>
+      {findOpen && <ChatFind scrollRef={scrollRef} version={timeline} onClose={() => setFindOpen(false)} />}
       <div ref={scrollRef} style={{
         flex: '1 1 auto',          // fill, so the composer pins to the bottom
         minHeight: 0,              // enables shrinking inside flex parent
@@ -1981,6 +2005,7 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
           </div>
         )}
         {/* stderr lines now flow into the timeline as system entries — no pinned box. */}
+      </div>
       </div>
 
       {/* Context-pressure nag banner — fires at 80% (warn) and 90%

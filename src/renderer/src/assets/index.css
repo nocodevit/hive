@@ -947,3 +947,7 @@ pre .hive-code-copy:hover {
 .hive-choice-row:hover .hive-choice-actions {
   opacity: 1 !important;
 }
+
+/* Find in chat (ChatFind.tsx) */
+::highlight(hive-find) { background-color: rgba(251, 191, 36, 0.35); color: inherit; }
+::highlight(hive-find-current) { background-color: #f59e0b; color: #1a1128; }

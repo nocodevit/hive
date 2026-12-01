@@ -1318,6 +1318,19 @@ export default function App() {
               </div>
               {mainView === 'terminal' && activeTerminals.has(selectedAgent!.id) && (
                 <button
+                  onClick={() => window.dispatchEvent(new CustomEvent('hive:chat-find', { detail: { agentId: selectedAgent!.id } }))}
+                  className="w-7 h-7 rounded-lg inline-flex items-center justify-center transition-colors cursor-pointer text-text-muted hover:bg-bg-hover hover:text-text-primary"
+                  title="Find in chat (⌘F)"
+                  aria-label="Find in chat"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                </button>
+              )}
+              {mainView === 'terminal' && activeTerminals.has(selectedAgent!.id) && (
+                <button
                   onClick={async () => {
                     // In-place refresh: reload data + rewrite agent
                     // definition so soul/skill changes hit disk, then ask
