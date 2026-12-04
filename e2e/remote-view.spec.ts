@@ -106,7 +106,7 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
     const res = await route.fetch(); const j = await res.json()
     j.agents.find((a: any) => a.agentId === 'a1').state = 'idle'
     j.approvals = [{ id: 'ap1', kind: 'email.reply', title: 'Send the weekly report', subtitle: 'email reply', draft: 'Hi team, numbers attached.', action: 'Send' },
-      { id: 'ap2', kind: 'dispatch.assign', title: 'Give Cody the docs task', subtitle: 'assign', draft: '', action: 'Assign' }]
+      { id: 'ap2', kind: 'dispatch.assign', title: 'Give Cody the docs task', subtitle: 'assign · from a very long sender address that must not push the card wide', draft: '', action: 'Assign' }]
     j.closed = [{ id: 'c1', kind: 'email.reply', title: 'Reply to the landlord', subtitle: 'email reply', status: 'rejected', at: Date.now() - 3600000, by: 'owner' }]
     await route.fulfill({ response: res, json: j })
   })
@@ -158,6 +158,10 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   // This week on the Approve page: a dismissed card can come back.
   await tabs.getByRole('link', { name: /Approve/ }).click()
   await expect(phone.getByText('This week · 1')).toBeVisible()
+  // A long subtitle on a small phone stays inside the screen.
+  await phone.setViewportSize({ width: 320, height: 640 })
+  expect(await phone.getByRole('main').evaluate(m => Math.max(...Array.from(m.querySelectorAll('article,[role=group],div')).map(e => e.getBoundingClientRect().right)) - innerWidth)).toBeLessThanOrEqual(0)
+  await phone.setViewportSize({ width: 390, height: 844 })
   await phone.getByRole('button', { name: 'Reopen Reply to the landlord' }).click()
   await expect.poll(() => reopened).toEqual([{ id: 'ap2' }, { id: 'c1' }])
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'history.png') })

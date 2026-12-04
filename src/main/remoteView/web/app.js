@@ -623,7 +623,7 @@
     drawPerms(a); drawAsk(a)
     ui.sheet.hidden = ui.perms.hidden && ui.ask.hidden
     ui.form.hidden = !(replies && a)
-    ui.box.placeholder = a ? (a.state === 'off' ? 'Message ' + a.agent + ' (starts the chat)' : 'Message ' + a.agent) : 'Message'
+    ui.box.placeholder = a ? 'Message ' + a.agent : 'Message'
     ui.btn.disabled = !!sending
     ui.btnLabel.textContent = sending || (a && a.state === 'off' ? 'Start' : 'Send')
     ui.btn.setAttribute('aria-label', ui.btnLabel.textContent)

@@ -74,7 +74,7 @@ body.in-chat .tabs, body.in-chat .top { display:none }
 .card { background:var(--card); border-radius:18px; box-shadow:var(--shadow) }
 .label { display:flex; justify-content:space-between; align-items:center; margin:20px 4px 8px; font:700 11px var(--body); letter-spacing:.08em; text-transform:uppercase; color:var(--muted) }
 .label a, .linkbtn { color:var(--accent); font:600 13px var(--body); letter-spacing:0; text-transform:none; min-height:32px; display:inline-flex; align-items:center }
-.grid { display:grid; grid-template-columns:1fr; gap:8px }
+.grid { display:grid; grid-template-columns:minmax(0,1fr); gap:8px }
 .empty { color:var(--muted); text-align:center; padding:28px 16px }
 .muted { color:var(--muted); font-size:13px; margin-top:10px }
 .err { color:var(--danger); font-size:13px; margin-top:6px }
@@ -106,7 +106,7 @@ button.row:hover { background:var(--hover) }
 .act { padding:16px }
 .who { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); min-width:0 }
 .who b { color:var(--ink); font-weight:600 }
-.who span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.who span { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .act h3, .perm h3 { font:600 17px/1.35 var(--head); margin:8px 0 0; overflow-wrap:anywhere }
 .cmd { margin:10px 0 0; background:var(--bg); border-radius:12px; padding:10px 12px; font:400 13px/1.5 var(--mono); color:var(--ink2); white-space:pre-wrap; overflow-wrap:anywhere; max-height:30dvh; overflow-y:auto }
 .draft { margin-top:10px; background:var(--tert); border-radius:12px; padding:10px 12px; font-size:14px; color:var(--ink2); white-space:pre-wrap; overflow-wrap:anywhere; max-height:40dvh; overflow-y:auto }
@@ -140,7 +140,7 @@ button.row:hover { background:var(--hover) }
 /* Chat */
 .chat { flex:1; min-height:0; display:flex; flex-direction:column }
 .chathead { flex:none; display:flex; align-items:center; gap:10px; padding:calc(8px + env(safe-area-inset-top)) 14px 10px 6px }
-.back { width:44px; height:44px; display:grid; place-items:center; color:var(--accent); border-radius:12px }
+.back { flex:none; width:44px; height:44px; display:grid; place-items:center; color:var(--accent); border-radius:12px }
 .chathead .av { width:36px; height:36px; border-radius:11px; font-size:15px }
 .chathead .av .dot { border-color:var(--canvas) }
 .chattitle { min-width:0 }
@@ -167,7 +167,7 @@ button.row:hover { background:var(--hover) }
 .composer textarea { display:block; width:100%; min-height:28px; resize:none; border:0; outline:none; background:none; color:var(--ink); font:16px/1.45 var(--body); padding:4px 0 }
 .composer textarea::placeholder { color:var(--muted) }
 .ctl { display:flex; justify-content:flex-end; margin-top:2px }
-.send { height:36px; min-width:36px; border-radius:10px; background:var(--accent-deep); color:var(--on); display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:0 10px; font-weight:600; font-size:14px }
+.send { height:40px; min-width:44px; border-radius:10px; background:var(--accent-deep); color:var(--on); display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:0 10px; font-weight:600; font-size:14px }
 .send .ic { width:16px; height:16px }
 .send:disabled { opacity:.6 }
 .sendlabel { display:none }
@@ -182,8 +182,8 @@ button.row:hover { background:var(--hover) }
 .pair .err { min-height:22px }
 
 @media (min-width:600px) {
-  .grid { grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)) }
-  .grid.wide { grid-template-columns:repeat(auto-fill, minmax(380px, 1fr)) }
+  .grid { grid-template-columns:repeat(auto-fill, minmax(min(300px,100%), 1fr)) }
+  .grid.wide { grid-template-columns:repeat(auto-fill, minmax(min(380px,100%), 1fr)) }
 }
 
 /* Wide: top bar + left menu on the canvas, the page is one card */
@@ -226,6 +226,7 @@ button.row:hover { background:var(--hover) }
 .perms:not([hidden]) + .askbox:not([hidden]) { margin-top:16px }
 .row.closed { min-height:56px; gap:8px }
 .row.closed .rn b { max-width:none; flex:1; font-size:15px }
+.row.closed .linkbtn { min-height:44px; padding:0 8px }
 .toast { position:fixed; left:12px; right:12px; bottom:calc(76px + env(safe-area-inset-bottom)); z-index:10; display:flex; align-items:center; gap:12px; padding:8px 10px 8px 16px; border-radius:14px; background:var(--ink); color:var(--canvas); box-shadow:var(--shadow); font-size:14px }
 .toast span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .toast .linkbtn { color:var(--canvas); text-decoration:underline; padding:0 6px; min-height:36px }
