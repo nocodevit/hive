@@ -14,13 +14,21 @@
   const STATE = { needs: 'Needs you', working: 'Working', idle: 'Idle', off: 'Off' }
   const WORK = { sent: ['sent', 'working'], working: ['working', 'working'], quiet: ['no report', 'off'], needs_you: ['needs you', 'needs'], blocked: ['blocked', 'needs'], check: ['check it', 'needs'], stalled: ['gone quiet', 'off'] }
   const TITLES = { home: 'Hive', agents: 'Agents', approve: 'Approve', todos: 'Todos' }
-  let agents = [], approvals = [], closed = [], todos = [], replies = false, machine = '', drafts = {}, sending = false, version = '', timer = 0, seq = 0, ui = null
+  let lastChat = null, agents = [], approvals = [], closed = [], todos = [], replies = false, machine = '', drafts = {}, sending = false, version = '', timer = 0, seq = 0, ui = null
   let view = { kind: 'home', id: '' }, showDone = false, moved = false
   const keys = { side: '', page: '', tabs: '' }
   const busy = {}, errs = {}
   let undo = null, undoTimer = 0
   // Unsent text survives a refresh or a closed tab (this device only).
   try { drafts = JSON.parse(localStorage.getItem('hive-drafts') || '{}') || {} } catch { drafts = {} }
+  // What this device sent, per agent: sending → sent (Hive has it) → received (in the agent's chat).
+  let outbox = {}
+  try { outbox = JSON.parse(localStorage.getItem('hive-outbox') || '{}') || {} } catch { outbox = {} }
+  const keepOutbox = () => {
+    const cut = Date.now() - 86_400_000
+    for (const k of Object.keys(outbox)) { outbox[k] = outbox[k].filter(o => o.at > cut).slice(-5); if (!outbox[k].length) delete outbox[k] }
+    try { localStorage.setItem('hive-outbox', JSON.stringify(outbox)) } catch { /* private mode */ }
+  }
   const keepDrafts = () => { try { localStorage.setItem('hive-drafts', JSON.stringify(drafts)) } catch { /* private mode */ } }
 
   const get = async path => {
@@ -484,22 +492,66 @@
   }
 
   // ── Chat ───────────────────────────────────────────────────────────────
+  const sameText = (item, text) => item.role === 'user' && item.text.trim().includes(text)
+  const matches = (agentId, text) => (lastChat && lastChat.agentId === agentId ? lastChat.items.filter(i => sameText(i, text)).length : 0)
   async function send() {
     const id = view.id, text = ui.box.value.trim()
     if (!text || sending) return
-    const d = drafts[id] = { text: ui.box.value, id: drafts[id]?.id || newId() }
-    keepDrafts()
+    const msg = { id: drafts[id]?.id || newId(), text, at: Date.now(), status: 'sending', base: matches(id, text) }
+    ;(outbox[id] = outbox[id] || []).push(msg)
+    delete drafts[id]; keepDrafts(); keepOutbox()
+    ui.box.value = ''; ui.grow()
+    await deliver(id, msg)
+  }
+  async function deliver(id, msg) {
     const off = agents.find(x => x.agentId === id)?.state === 'off'
-    sending = off ? 'Starting…' : 'Sending…'; ui.problem = ''; drawComposer()
+    msg.status = off ? 'starting' : 'sending'; delete msg.err
+    sending = off ? 'Starting…' : 'Sending…'; ui.problem = ''; drawComposer(); drawOutbox()
     // Starting a chat that is off can take up to a minute.
-    const err = await post('/api/send', { agentId: id, text, id: d.id }, off ? 90000 : 15000)
+    const err = await post('/api/send', { agentId: id, text: msg.text, id: msg.id }, off ? 90000 : 15000)
     sending = false
     if (err === null) return
-    if (!err && drafts[id] === d) { delete drafts[id]; keepDrafts() }
+    if (err) { msg.status = 'failed'; msg.err = err } else if (msg.status !== 'received') msg.status = 'sent'
+    keepOutbox()
     if (!ui) return
-    if (view.id === id) { if (!err && !drafts[id]) { ui.box.value = ''; ui.grow() } ui.problem = err }
-    drawComposer()
+    drawComposer(); drawOutbox()
     if (!err) void tick()
+  }
+  const MARK = { sending: 'Sending…', starting: 'Starting the chat…', sent: 'Sent ✓', received: 'Received ✓✓', failed: 'Not sent' }
+  function mark(o) {
+    const m = el('div', 'mark ' + o.status)
+    m.setAttribute('role', 'status')
+    m.append(el('span', '', o.status === 'failed' ? o.err || MARK.failed : MARK[o.status]))
+    if (o.status === 'failed') {
+      const b = el('button', 'linkbtn', 'Retry'); b.disabled = !!sending
+      const agentId = view.id
+      b.onclick = () => void deliver(agentId, o)
+      m.append(b)
+    }
+    return m
+  }
+  // Marks the phone's own messages: received ones under their bubble in the chat, the rest as bubbles at the end.
+  function drawOutbox() {
+    if (!ui || view.kind !== 'chat') return
+    const id = view.id, list = outbox[id] || []
+    let changed = false
+    for (const o of list) if ((o.status === 'sent' || o.status === 'sending' || o.status === 'starting') && matches(id, o.text) > o.base) { o.status = 'received'; changed = true }
+    if (changed) keepOutbox()
+    for (const n of ui.msgs.querySelectorAll('.mark, .m.pending')) n.remove()
+    const last = list[list.length - 1]
+    if (!last) return
+    if (last.status === 'received') {
+      const bubbles = [...ui.msgs.querySelectorAll('.m.user')].filter(b => b.textContent.trim().includes(last.text))
+      const b = bubbles[bubbles.length - 1] || [...ui.msgs.querySelectorAll('.m.user')].pop()
+      if (b) b.after(mark(last))
+      return
+    }
+    ui.msgs.querySelector('.empty')?.remove()
+    for (const o of list.filter(o => o.status !== 'received')) {
+      const d = el('div', 'm user pending'); body(d, o.text)
+      ui.msgs.append(d, mark(o))
+    }
+    ui.msgs.scrollTop = ui.msgs.scrollHeight
   }
   let permKey = ''
   function drawPerms(a) {
@@ -587,8 +639,10 @@
     const top = m.scrollTop
     version = c.version
     ui.title.textContent = c.agent
+    lastChat = { agentId: view.id, items: c.items }
     m.replaceChildren(...(c.items.length ? c.items.map(i => { const d = el('div', 'm ' + i.role); body(d, i.text); return d }) : [el('div', 'empty', 'No messages yet.')]))
     m.scrollTop = atEnd ? m.scrollHeight : top
+    drawOutbox()
   }
 
   // ── Polling ────────────────────────────────────────────────────────────

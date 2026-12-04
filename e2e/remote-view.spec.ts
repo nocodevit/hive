@@ -120,13 +120,20 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await expect(phone.getByRole('button', { name: 'Send', exact: true })).toBeVisible({ timeout: 10000 })
   await box.fill('Please add a test')
   await phone.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect(phone.getByText('Not sent. Try again.')).toBeVisible()
-  await expect(box).toHaveValue('Please add a test')
-  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'reply.png') })
-  await phone.getByRole('button', { name: 'Send', exact: true }).click()
+  // The message shows at once with its state: not sent, retry, sent.
   await expect(box).toHaveValue('')
+  await expect(phone.getByRole('status').filter({ hasText: 'Not sent. Try again.' })).toBeVisible()
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'reply.png') })
+  await phone.getByRole('button', { name: 'Retry' }).click()
+  await expect(phone.getByRole('status').filter({ hasText: 'Sent ✓' })).toBeVisible()
   expect(bodies).toHaveLength(2)
   expect(bodies[0].id).toBe(bodies[1].id)
+  // Once it is in the agent's chat it is received; a refresh keeps the mark.
+  writeFileSync(log(), [user('Fix the login bug'), bot('Done.'), bot('All **42** tests pass'), user('Please add a test')].join('\n') + '\n')
+  await expect(phone.getByRole('status').filter({ hasText: 'Received ✓✓' })).toBeVisible({ timeout: 10000 })
+  await phone.reload()
+  await expect(phone.getByRole('status').filter({ hasText: 'Received ✓✓' })).toBeVisible({ timeout: 10000 })
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'received.png') })
 
   const approved: any[] = []
   await phone.route('**/api/approve', async route => { approved.push(route.request().postDataJSON()); await route.fulfill({ json: { ok: true } }) })

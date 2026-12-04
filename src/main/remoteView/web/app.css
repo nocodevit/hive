@@ -231,3 +231,8 @@ button.row:hover { background:var(--hover) }
 .toast .linkbtn { color:var(--canvas); text-decoration:underline; padding:0 6px; min-height:36px }
 body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
 @media (min-width:900px) { .toast { left:auto; right:24px; bottom:24px; width:360px } }
+.mark { align-self:flex-end; display:flex; align-items:center; gap:8px; margin-top:-8px; font:500 12px var(--body); color:var(--muted) }
+.mark.received { color:var(--accent) }
+.mark.failed { color:var(--danger) }
+.mark .linkbtn { min-height:28px; font-size:12px }
+.m.pending { opacity:.75 }
