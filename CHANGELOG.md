@@ -9,10 +9,13 @@ back-filled from git history at v1.7.28.
 
 ## [2.46.1] — 2026-12-04
 
+##### Remote View
+- **Dismiss, named as on the Mac.** The second button on an Approve card now says Dismiss (Cancel for a task hand-off), not Reject. Nothing is sent; the card just closes.
+- **Undo.** Dismissed by mistake? Tap Undo in the bar that appears.
+- **This week.** The Approve page lists cards closed this week — done, dismissed or failed. Reopen brings a dismissed card back.
+
 ##### Fixes
 - **Remote View fits the screen.** A blank strip above the top bar is gone, and the phone tab bar no longer sits partly below the screen edge.
-
----
 
 ## [2.46.0] — 2026-12-04
 
