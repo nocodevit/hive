@@ -57,6 +57,10 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   const tabs = phone.getByRole('navigation', { name: 'Tabs' })
   await expect(phone.getByRole('banner')).toContainText('Controlling', { timeout: 15000 })
   expect(phone.url()).not.toContain('pair')
+  // Header flush with the top, tab bar flush with the bottom, no page overflow.
+  const fit = () => phone.evaluate(() => ({ top: document.querySelector('header')!.getBoundingClientRect().top, over: document.documentElement.scrollHeight - innerHeight }))
+  expect(await fit()).toEqual({ top: 0, over: 0 })
+  expect(await tabs.evaluate(n => innerHeight - n.getBoundingClientRect().bottom)).toBe(0)
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'home.png') })
   await tabs.getByRole('link', { name: /Todos/ }).click()
   await expect(phone.getByRole('heading', { name: 'Todos' })).toBeVisible()
@@ -79,6 +83,7 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.setViewportSize({ width: 1280, height: 800 })
   await expect(phone.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: /Cody/ })).toBeVisible()
   await expect(tabs).toBeHidden()
+  expect(await fit()).toEqual({ top: 0, over: 0 })
   expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   if (process.env.RV_SHOTS) { await phone.screenshot({ path: join(process.env.RV_SHOTS, 'mac.png') }); await hive.screenshot({ path: join(process.env.RV_SHOTS, 'settings.png') }) }
   await phone.setViewportSize({ width: 390, height: 844 })
