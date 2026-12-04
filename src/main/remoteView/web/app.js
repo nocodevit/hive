@@ -14,10 +14,11 @@
   const STATE = { needs: 'Needs you', working: 'Working', idle: 'Idle', off: 'Off' }
   const WORK = { sent: ['sent', 'working'], working: ['working', 'working'], quiet: ['no report', 'off'], needs_you: ['needs you', 'needs'], blocked: ['blocked', 'needs'], check: ['check it', 'needs'], stalled: ['gone quiet', 'off'] }
   const TITLES = { home: 'Hive', agents: 'Agents', approve: 'Approve', todos: 'Todos' }
-  let agents = [], approvals = [], todos = [], replies = false, machine = '', drafts = {}, sending = false, version = '', timer = 0, seq = 0, ui = null
+  let agents = [], approvals = [], closed = [], todos = [], replies = false, machine = '', drafts = {}, sending = false, version = '', timer = 0, seq = 0, ui = null
   let view = { kind: 'home', id: '' }, showDone = false, moved = false
   const keys = { side: '', page: '', tabs: '' }
   const busy = {}, errs = {}
+  let undo = null, undoTimer = 0
   // Unsent text survives a refresh or a closed tab (this device only).
   try { drafts = JSON.parse(localStorage.getItem('hive-drafts') || '{}') || {} } catch { drafts = {} }
   const keepDrafts = () => { try { localStorage.setItem('hive-drafts', JSON.stringify(drafts)) } catch { /* private mode */ } }
@@ -136,8 +137,9 @@
 
     const list = el('div', 'list')
     const stale = el('div', 'stale', 'Cannot reach Hive. Is the Mac awake and Hive open?'); stale.hidden = true; stale.setAttribute('role', 'alert')
-    root.replaceChildren(top, stale, shell, tabs)
-    ui = { big, live, macName, status, stale, side, main, tabs, list, chat, avText, avDot, title, sub, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
+    const toast = el('div', 'toast'); toast.hidden = true; toast.setAttribute('role', 'status')
+    root.replaceChildren(top, stale, shell, tabs, toast)
+    ui = { toast, big, live, macName, status, stale, side, main, tabs, list, chat, avText, avDot, title, sub, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
     keys.side = keys.page = keys.tabs = ''
   }
 
@@ -240,7 +242,7 @@
       }
       return drawComposer()
     }
-    const key = JSON.stringify([view.kind, showDone, agents, approvals, view.kind === 'todos' ? todos : 0, replies, busy, errs, Math.floor(Date.now() / 60000)])
+    const key = JSON.stringify([view.kind, showDone, agents, approvals, view.kind === 'approve' ? closed : 0, view.kind === 'todos' ? todos : 0, replies, busy, errs, Math.floor(Date.now() / 60000)])
     if (key === keys.page && ui.main.firstChild === ui.list) return
     // Never rebuild under the owner's typing.
     if (ui.main.firstChild === ui.list && ui.list.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return
@@ -299,12 +301,53 @@
     if (!agents.length) out.push(el('div', 'card empty', 'No agents yet.'))
     return out
   }
+  const dismissText = kind => kind === 'email.decide' ? '✕' : kind === 'dispatch.assign' ? 'Cancel' : 'Dismiss'
+  const OUTCOME = { approved: 'Done', rejected: 'Dismissed', failed: 'Failed' }
+  async function reopen(id) {
+    busy[id] = true; delete errs[id]; drawPage()
+    const err = await post('/api/reopen', { id })
+    delete busy[id]
+    if (err === null || !ui) return
+    if (err) errs[id] = err; else closed = closed.filter(x => x.id !== id)
+    keys.page = ''; draw(); void tick()
+    return err
+  }
+  function offerUndo(ap) {
+    clearTimeout(undoTimer)
+    undo = { id: ap.id }
+    const btn = el('button', 'linkbtn', 'Undo')
+    btn.onclick = async () => { const id = undo && undo.id; hideUndo(); if (id) { const err = await reopen(id); if (err) { errs[id] = err; draw() } } }
+    ui.toast.replaceChildren(el('span', '', 'Dismissed · ' + ap.title), btn)
+    ui.toast.hidden = false
+    undoTimer = setTimeout(hideUndo, 8000)
+  }
+  function hideUndo() { clearTimeout(undoTimer); undo = null; if (ui) ui.toast.hidden = true }
+  function closedRow(x) {
+    const r = el('div', 'row closed')
+    const t = el('span', 'rt'), n = el('span', 'rn')
+    n.append(el('b', '', x.title), el('time', '', ago(x.at)))
+    t.append(n, el('span', 'rs', [OUTCOME[x.status] + (x.status === 'rejected' && x.by === 'butler' ? ' by Butler' : ''), x.status === 'failed' ? x.error : x.subtitle].filter(Boolean).join(' · ')))
+    r.append(t)
+    if (x.status === 'rejected' && replies) {
+      const b = el('button', 'linkbtn', 'Reopen'); b.setAttribute('aria-label', 'Reopen ' + x.title); b.disabled = !!busy[x.id]
+      b.onclick = () => void reopen(x.id)
+      r.append(b)
+    }
+    if (errs[x.id]) { const m = el('div', 'err', errs[x.id]); m.setAttribute('role', 'status'); t.append(m) }
+    return r
+  }
   function approvePage() {
     const out = [pageHead('Approve', approvals.length ? approvals.length + ' waiting · Butler drafted these' : 'Nothing to approve')]
     if (!approvals.length) out.push(el('div', 'card empty', 'All clear.'))
     const g = el('div', 'grid wide')
     for (const ap of approvals) g.append(approvalCard(ap, true))
     out.push(g)
+    if (closed.length) {
+      out.push(label('This week · ' + closed.length))
+      const c = el('div', 'card rows')
+      for (const x of closed) c.append(closedRow(x))
+      out.push(c)
+    }
     return out
   }
 
@@ -358,7 +401,8 @@
       else { const d = el('details'); d.append(el('summary', '', 'Draft'), el('div', 'draft', ap.draft)); c.append(d) }
     }
     if (replies) {
-      const row = el('div', 'btns'), yes = el('button', 'btn pri', ap.action || 'Approve'), no = el('button', 'btn', 'Reject')
+      const row = el('div', 'btns'), yes = el('button', 'btn pri', ap.action || 'Approve'), no = el('button', 'btn', dismissText(ap.kind))
+      no.setAttribute('aria-label', 'Dismiss ' + ap.title)
       yes.disabled = no.disabled = !!busy[ap.id]
       const act = async ok => {
         busy[ap.id] = true; delete errs[ap.id]; drawPage()
@@ -366,7 +410,7 @@
         delete busy[ap.id]
         if (err === null || !ui) return
         if (err) errs[ap.id] = err
-        else approvals = approvals.filter(x => x.id !== ap.id)
+        else { approvals = approvals.filter(x => x.id !== ap.id); if (!ok) offerUndo(ap) }
         draw(); void tick()
       }
       yes.onclick = () => act(true); no.onclick = () => act(false)
@@ -559,7 +603,7 @@
         get('/api/todos')
       ])
       if (my !== seq || !ui) return
-      agents = a.agents; approvals = a.approvals; replies = a.replies; machine = a.machine || machine; todos = t.todos
+      agents = a.agents; approvals = a.approvals; closed = a.closed || []; replies = a.replies; machine = a.machine || machine; todos = t.todos
       ui.stale.hidden = true
       ui.status.textContent = 'Live'; ui.live.className = 'live on'
       draw()

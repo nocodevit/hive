@@ -105,7 +105,9 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.route('**/api/agents', async route => {
     const res = await route.fetch(); const j = await res.json()
     j.agents.find((a: any) => a.agentId === 'a1').state = 'idle'
-    j.approvals = [{ id: 'ap1', title: 'Send the weekly report', subtitle: 'email reply', draft: 'Hi team, numbers attached.', action: 'Send' }]
+    j.approvals = [{ id: 'ap1', kind: 'email.reply', title: 'Send the weekly report', subtitle: 'email reply', draft: 'Hi team, numbers attached.', action: 'Send' },
+      { id: 'ap2', kind: 'dispatch.assign', title: 'Give Cody the docs task', subtitle: 'assign', draft: '', action: 'Assign' }]
+    j.closed = [{ id: 'c1', kind: 'email.reply', title: 'Reply to the landlord', subtitle: 'email reply', status: 'rejected', at: Date.now() - 3600000, by: 'owner' }]
     await route.fulfill({ response: res, json: j })
   })
   const bodies: any[] = []
@@ -136,6 +138,23 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'approve.png') })
   await phone.getByRole('button', { name: 'Send', exact: true }).click()
   await expect.poll(() => approved).toEqual([{ id: 'ap1', ok: true }])
+  // Dismiss (named as on the Mac), then undo it.
+  const reopened: any[] = []
+  await phone.route('**/api/reopen', async route => { reopened.push(route.request().postDataJSON()); await route.fulfill({ json: { ok: true } }) })
+  const cancel = phone.getByRole('button', { name: 'Dismiss Give Cody the docs task' })
+  await expect(cancel).toHaveText('Cancel')
+  await cancel.click()
+  await expect.poll(() => approved).toContainEqual({ id: 'ap2', ok: false })
+  await expect(phone.getByRole('status').filter({ hasText: 'Dismissed · Give Cody the docs task' })).toBeVisible()
+  await phone.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => reopened).toEqual([{ id: 'ap2' }])
+  // This week on the Approve page: a dismissed card can come back.
+  await tabs.getByRole('link', { name: /Approve/ }).click()
+  await expect(phone.getByText('This week · 1')).toBeVisible()
+  await phone.getByRole('button', { name: 'Reopen Reply to the landlord' }).click()
+  await expect.poll(() => reopened).toEqual([{ id: 'ap2' }, { id: 'c1' }])
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'history.png') })
+  await phone.unroute('**/api/reopen')
   await phone.unroute('**/api/agents')
   await phone.unroute('**/api/approve')
 

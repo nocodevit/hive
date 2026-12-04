@@ -224,3 +224,10 @@ button.row:hover { background:var(--hover) }
   .sendlabel { display:inline }
 }
 .perms:not([hidden]) + .askbox:not([hidden]) { margin-top:16px }
+.row.closed { min-height:56px; gap:8px }
+.row.closed .rn b { max-width:none; flex:1; font-size:15px }
+.toast { position:fixed; left:12px; right:12px; bottom:calc(76px + env(safe-area-inset-bottom)); z-index:10; display:flex; align-items:center; gap:12px; padding:8px 10px 8px 16px; border-radius:14px; background:var(--ink); color:var(--canvas); box-shadow:var(--shadow); font-size:14px }
+.toast span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.toast .linkbtn { color:var(--canvas); text-decoration:underline; padding:0 6px; min-height:36px }
+body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
+@media (min-width:900px) { .toast { left:auto; right:24px; bottom:24px; width:360px } }

@@ -979,11 +979,19 @@ const remoteView = createRemoteView({
         }
       })]
     },
-    approvals: () => approvals.pending().map(a => ({ id: a.id, title: a.title, subtitle: a.subtitle, draft: a.draft.slice(0, 4000), action: a.action })),
+    approvals: () => approvals.pending().map(a => ({ id: a.id, kind: a.kind, title: a.title, subtitle: a.subtitle, draft: a.draft.slice(0, 4000), action: a.action })),
     approve: async (id, ok) => {
       if (!approvals.pending().some(a => a.id === id)) return { ok: false, error: 'already_answered' }
       return ok ? approvals.approve(id) : approvals.reject(id) ? { ok: true } : { ok: false, error: 'already_answered' }
     },
+    closed: () => {
+      const since = Date.now() - 7 * 86_400_000
+      return approvals.history().filter(a => (a.resolvedAt ?? a.createdAt) >= since).slice(0, 50).map(a => ({
+        id: a.id, kind: a.kind, title: a.title, subtitle: a.subtitle, status: a.status as 'approved' | 'rejected' | 'failed',
+        at: a.resolvedAt ?? a.createdAt, by: a.closed?.by, error: a.error?.slice(0, 200)
+      }))
+    },
+    reopen: id => approvals.reopen(id) ? { ok: true } : { ok: false, error: 'already_answered' },
     answer: (agentId, requestId, input) => {
       const chatId = `chat-${agentId}`
       const q = getChatSessionInfo(chatId)?.live ? questionWatch.question(chatId) : undefined

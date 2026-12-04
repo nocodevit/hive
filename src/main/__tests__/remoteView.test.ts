@@ -63,11 +63,13 @@ describe('http', () => {
   const permit = vi.fn((_a: string, _r: string, _y: boolean): { ok: boolean; error?: string } => ({ ok: true }))
   const todo = vi.fn((): { ok: boolean; error?: string } => ({ ok: true }))
   const approve = vi.fn(async (_id: string, _ok: boolean): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
+  const reopen = vi.fn((_id: string): { ok: boolean; error?: string } => ({ ok: true }))
+  const closed = [{ id: 'c1', kind: 'email.reply', title: 'Old reply', subtitle: 'email', status: 'rejected' as const, at: 5, by: 'owner' as const }]
   beforeEach(async () => {
-    replies = false; todo.mockClear(); send.mockClear(); permit.mockClear(); approve.mockClear(); p = pairing()
+    replies = false; todo.mockClear(); send.mockClear(); permit.mockClear(); approve.mockClear(); reopen.mockClear(); p = pairing()
     const h = createViewHandler({
       hosts: () => [`127.0.0.1:${port}`], replies: () => replies, pairing: p, files: { '/': { type: 'text/html', body: 'page' } },
-      source: { agents: () => [], approvals: () => [], send, answer, permit, approve, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: id => (id === 'a1' ? { agent: 'Bob', version: 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
+      source: { agents: () => [], approvals: () => [], closed: () => closed, reopen, send, answer, permit, approve, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: id => (id === 'a1' ? { agent: 'Bob', version: 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
     })
     server = createServer((q, s) => void h(q, s))
     await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()))
@@ -157,6 +159,22 @@ describe('http', () => {
     expect((await go('/api/approve', { origin, cookie }, card)).status).toBe(409)
     expect((await go('/api/approve', { origin, cookie }, card)).status).toBe(200)
     expect(approve).toHaveBeenCalledWith('ap1', true)
+  })
+  it('closed cards: listed with the agents; reopen only when control is on', async () => {
+    const origin = `http://127.0.0.1:${port}`
+    const go = (headers: Record<string, string>, b: unknown) => call('/api/reopen', { method: 'POST', headers, body: JSON.stringify(b) })
+    expect((await go({ origin }, { id: 'c1' })).status).toBe(401)
+    const cookie = (await pair()).headers['set-cookie'][0].split(';')[0]
+    expect(JSON.parse((await call('/api/agents', { headers: { cookie } })).text).closed).toEqual(closed)
+    expect((await go({ origin, cookie }, { id: 'c1' })).status).toBe(403)
+    replies = true
+    expect((await go({ cookie }, { id: 'c1' })).status).toBe(403)
+    expect((await go({ origin, cookie }, { id: 1 })).status).toBe(400)
+    expect(reopen).not.toHaveBeenCalled()
+    reopen.mockReturnValueOnce({ ok: false, error: 'already_answered' })
+    expect((await go({ origin, cookie }, { id: 'c1' })).status).toBe(409)
+    expect((await go({ origin, cookie }, { id: 'c1' })).status).toBe(200)
+    expect(reopen).toHaveBeenCalledWith('c1')
   })
   it('todos: read when paired, written only when control is on', async () => {
     const origin = `http://127.0.0.1:${port}`

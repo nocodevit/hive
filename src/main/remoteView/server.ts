@@ -4,7 +4,7 @@
 //     reachable from outside. `tailscale serve` puts HTTPS in front of it.
 //   - GET only, except the POSTs: /api/pair, and while the owner allows control (off by
 //     default) /api/send (starts the chat when it is off), /api/answer (a question),
-//     /api/permit (allow/deny a tool) and /api/approve (an Approve card).
+//     /api/permit (allow/deny a tool) and /api/approve (an Approve card), /api/reopen (a dismissed card back).
 //   - Each device pairs once with a short-lived code shown in Hive and gets an
 //     HttpOnly cookie; only the cookie's hash is stored, and it can be revoked.
 // Settings: <data>/remote-view.json { enabled, replies, devices }
@@ -31,7 +31,9 @@ export interface ViewTodo {
   assignee?: { agentId: string; agent: string; project: string }
   work?: { state: string; text: string }
 }
-export interface ViewApproval { id: string; title: string; subtitle: string; draft: string; action: string }
+export interface ViewApproval { id: string; kind: string; title: string; subtitle: string; draft: string; action: string }
+/** A card closed this week: approved, dismissed or failed. */
+export interface ViewClosed { id: string; kind: string; title: string; subtitle: string; status: 'approved' | 'rejected' | 'failed'; at: number; by?: 'owner' | 'butler'; error?: string }
 type Result = { ok: boolean; error?: string }
 export interface ViewSource {
   agents(): ViewAgent[]
@@ -41,6 +43,8 @@ export interface ViewSource {
   answer(agentId: string, requestId: string, answers: unknown): Result
   permit(agentId: string, requestId: string, allow: boolean): Result
   approve(id: string, ok: boolean): Promise<Result>
+  closed(): ViewClosed[]
+  reopen(id: string): Result
   todos(): ViewTodo[]
   addTodo(title: string, due?: string): Result
   setTodo(id: string, done: boolean): Result
@@ -171,7 +175,7 @@ export function createViewHandler(deps: HandlerDeps) {
       const url = new URL(req.url || '/', 'http://view.local')
       const path = url.pathname
 
-      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer' || path === '/api/permit' || path === '/api/approve' || path === '/api/todo') {
+      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer' || path === '/api/permit' || path === '/api/approve' || path === '/api/reopen' || path === '/api/todo') {
         if (req.method !== 'POST') return json(405, { ok: false, error: 'method' })
         // Only this page may post: browsers always send Origin on a POST.
         const origin = req.headers.origin || ''
@@ -213,6 +217,11 @@ export function createViewHandler(deps: HandlerDeps) {
           const r = await deps.source.approve(body.id, body.ok)
           return json(r.ok ? 200 : 409, r)
         }
+        if (path === '/api/reopen') {
+          if (typeof body?.id !== 'string') return json(400, { ok: false, error: 'bad_request' })
+          const r = deps.source.reopen(body.id)
+          return json(r.ok ? 200 : 409, r)
+        }
         if (path === '/api/send') {
           const text = typeof body?.text === 'string' ? body.text.trim() : ''
           const id = typeof body?.id === 'string' ? body.id : ''
@@ -236,7 +245,7 @@ export function createViewHandler(deps: HandlerDeps) {
       if (req.method !== 'GET') return json(405, { ok: false, error: 'method' })
       if (path.startsWith('/api/')) {
         if (!deps.pairing.check(cookieToken(req.headers.cookie))) return json(401, { ok: false, error: 'not_paired' })
-        if (path === '/api/agents') return json(200, { ok: true, agents: deps.source.agents(), approvals: deps.source.approvals(), replies: deps.replies(), machine: deps.machine || 'Mac' })
+        if (path === '/api/agents') return json(200, { ok: true, agents: deps.source.agents(), approvals: deps.source.approvals(), closed: deps.source.closed(), replies: deps.replies(), machine: deps.machine || 'Mac' })
         if (path === '/api/todos') return json(200, { ok: true, todos: deps.source.todos() })
         if (path === '/api/chat') {
           const chat = deps.source.chat(url.searchParams.get('agentId') || '')
