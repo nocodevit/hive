@@ -415,6 +415,17 @@ const api = {
     agenda: (date?: string) => ipcRenderer.invoke('calendar:agenda', date) as Promise<import('./feishuAgentTypes').DayAgenda>
   },
 
+  remoteView: {
+    state: () => ipcRenderer.invoke('remoteView:state') as Promise<RemoteViewState>,
+    setEnabled: (on: boolean) => ipcRenderer.invoke('remoteView:setEnabled', on) as Promise<RemoteViewState>,
+    newCode: () => ipcRenderer.invoke('remoteView:newCode') as Promise<{ code: string; expires: number }>,
+    revoke: (id: string) => ipcRenderer.invoke('remoteView:revoke', id) as Promise<RemoteViewState>,
+    onChange: (cb: (v: RemoteViewState) => void) => {
+      const handler = (_e: Electron.IpcRendererEvent, v: RemoteViewState) => cb(v)
+      ipcRenderer.on('remoteView:changed', handler)
+      return () => ipcRenderer.removeListener('remoteView:changed', handler)
+    }
+  },
   remote: {
     view: () => ipcRenderer.invoke('remote:view') as Promise<RemoteView>,
     refresh: () => ipcRenderer.invoke('remote:refresh') as Promise<RemoteView>,
@@ -592,6 +603,7 @@ const api = {
 // Preload runs in same process but isolated world — we can use webUtils to get path
 const { webUtils } = require('electron')
 
+type RemoteViewState = import('../main/remoteView').RemoteViewState
 contextBridge.exposeInMainWorld('api', {
   ...api,
   // Seasonal skins stay out of tests unless a test asks for one (HIVE_HALLOWEEN=1).

@@ -2,6 +2,7 @@ import { app, shell, BrowserWindow, ipcMain, dialog, Menu, safeStorage, Notifica
 import { journalDir, localDate, readJournalDay } from './butlerJournal'
 import { join } from 'path'
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, readdirSync, symlinkSync, unlinkSync, statSync, lstatSync, fstatSync } from 'fs'
+import { createRemoteView } from './remoteView'
 import { createServer } from 'http'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import * as pty from 'node-pty'
@@ -212,7 +213,7 @@ import { createAgentWatch, agentWaitEvent } from './notifier'
 import { agentIdFromChatId } from './chatActivity'
 import { ROUTINE_NAME, isRoutineId } from '../shared/butler-routines'
 import type { NotifyTarget } from '../shared/notify'
-import { randomBytes } from 'crypto'
+import { createHash, randomBytes } from 'crypto'
 import type { IncomingMessage, ServerResponse } from 'http'
 import { parsePsForReap, orphanedHiveClaudePids } from './orphanReaper'
 import { buildMemSample, MEM_LOG_FILENAME, MEM_LOG_INTERVAL_MS } from './memLog'
@@ -887,7 +888,7 @@ ipcMain.handle('butler:setPinned', (_e, v: unknown) => { butler.setPinned(v === 
 ipcMain.handle('butler:agents', () => butlerRows())
 // Butler → Sessions: each agent's last task and last reply, re-read only when its log changes.
 const lastTurnCache = new Map<string, { key: string; turn: LastTurn }>()
-ipcMain.handle('butler:lastTurns', () => {
+function lastTurns() {
   const out: Record<string, LastTurn & { at: number }> = {}
   for (const r of butlerRows()) {
     const log = getChatSessionInfo(`chat-${r.agentId}`)?.logPath || latestChatLogPath(join(DATA_DIR, 'chat-logs'), r.agentId)
@@ -901,7 +902,41 @@ ipcMain.handle('butler:lastTurns', () => {
     } catch { /* log gone or unreadable */ }
   }
   return out
+}
+ipcMain.handle('butler:lastTurns', () => lastTurns())
+// Remote view (remoteView/): a read-only page for the owner's phone or other Mac, over Tailscale.
+const remoteView = createRemoteView({
+  dataDir: DATA_DIR,
+  tailscale: !process.env.HIVE_DATA_DIR,
+  onChange: () => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('remoteView:changed', remoteView.state()) },
+  source: {
+    agents: () => {
+      const turns = lastTurns()
+      const waits = new Map(agentWatch.pending(listLiveChatAgentIds()).map(w => [w.agentId, w]))
+      return butlerRows().map(r => {
+        const w = waits.get(r.agentId)
+        return {
+          agentId: r.agentId, agent: r.agent, project: r.project, role: r.role, updatedAt: r.updatedAt,
+          state: !r.chatLive ? 'off' as const : w ? 'needs' as const : r.activity === 'working' ? 'working' as const : 'idle' as const,
+          task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' ? w.text.slice(0, 300) : ''
+        }
+      })
+    },
+    chat: agentId => {
+      const row = butlerRows().find(r => r.agentId === agentId)
+      if (!row) return null
+      const log = getChatSessionInfo(`chat-${agentId}`)?.logPath || latestChatLogPath(join(DATA_DIR, 'chat-logs'), agentId)
+      if (!log || !existsSync(log)) return { agent: row.agent, version: 'none', items: [] }
+      const st = statSync(log)
+      return { agent: row.agent, version: createHash('sha256').update(`${log}:${st.size}:${st.mtimeMs}`).digest('hex').slice(0, 16), items: parseChatTail(readLogTailLines(log), 120, 20000) }
+    }
+  }
 })
+app.whenReady().then(() => { remoteView.start(); setInterval(() => remoteView.retry(), 60_000).unref() })
+ipcMain.handle('remoteView:state', () => remoteView.state())
+ipcMain.handle('remoteView:setEnabled', (_e, on: unknown) => remoteView.setEnabled(on === true))
+ipcMain.handle('remoteView:newCode', () => remoteView.newCode())
+ipcMain.handle('remoteView:revoke', (_e, id: unknown) => remoteView.revoke(String(id)))
 // Discuss with an agent instead of Butler: start its chat when it is off (as a click on it would),
 // then the context goes in as the owner's own message.
 /** Agents with what each one last worked on (dispatch picks by it). */

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { PointMenu } from './components/PointMenu'
 import Terminal from './components/Terminal'
+import { RemoteViewSettings } from './components/RemoteViewSettings'
 import { ButlerSettings } from './components/ButlerSettings'
 import { ButlerOfferCard } from './components/butler/ButlerOfferCard'
 import { ButlerButton } from './components/butler/ButlerButton'
@@ -3037,6 +3038,7 @@ export default function App() {
             <div ref={settingsScrollRef} className="flex-1 min-w-0 overflow-y-auto p-6">
           <div className="space-y-5">
             <SettingsSection label="Remote Control"><ButlerSettings /></SettingsSection>
+            <SettingsSection label="Remote View"><RemoteViewSettings /></SettingsSection>
             <SettingsSection label="Feishu"><FeishuConnection /></SettingsSection>
             {/* [butler:skills] About me + Skills sections */}
             <SettingsSection label="About me"><AboutMeSettings /></SettingsSection>

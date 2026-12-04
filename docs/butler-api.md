@@ -176,3 +176,14 @@ from my phone (Butler)", off by default.
 routes; `~/.hive/butler/CLAUDE.md` holds the butler's operating rules.
 Both are written by Hive from `resources/butler/`. The old hand-built
 `hive-butler` folder predates this and is no longer needed.
+
+## Remote view
+
+App Settings → Remote View, off by default. Code: `src/main/remoteView/`.
+
+- A read-only page (agents, last task and reply, chats) for the owner's phone
+  or other Mac. Own listener on `127.0.0.1:17741`; `tailscale serve` gives it
+  HTTPS inside the tailnet (never funnel). It never replaces an existing entry.
+- A device pairs with an 8-digit code (QR or typed; one use, 5 minutes, 5
+  tries) and gets an HttpOnly cookie. `remote-view.json` keeps only its hash.
+- An isolated `HIVE_DATA_DIR` skips Tailscale and serves plain localhost.

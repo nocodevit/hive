@@ -88,7 +88,7 @@ export function SettingsNav({ scrollRef }: { scrollRef: RefObject<HTMLDivElement
     <nav aria-label="Settings sections" className="w-[148px] shrink-0 overflow-y-auto py-3 px-2 flex flex-col gap-px bg-bg-primary/40">
       {present.map(l => (
         <button key={l} onClick={() => go(l)} aria-current={active === l ? 'true' : undefined}
-          className={`text-left px-2.5 py-1.5 rounded-lg text-[13px] truncate cursor-pointer transition-colors ${active === l ? 'bg-accent-subtle text-accent font-semibold' : 'text-text-muted hover:text-text-primary hover:bg-bg-hover'}`}>
+          className={`shrink-0 text-left px-2.5 py-1.5 rounded-lg text-[13px] truncate cursor-pointer transition-colors ${active === l ? 'bg-accent-subtle text-accent font-semibold' : 'text-text-muted hover:text-text-primary hover:bg-bg-hover'}`}>
           {l}
         </button>
       ))}
