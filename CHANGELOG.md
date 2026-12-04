@@ -7,6 +7,16 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.46.0] — 2026-12-04
+
+##### Remote View, redesigned
+- **Made for the phone.** A tab bar at the bottom: Home, Agents, Butler, Approve, Todos. Big titles, roomy cards, buttons sized for a thumb.
+- **Home shows what needs you.** Permission requests, questions and Approve cards come first, then who is working.
+- **Wide screens get a top bar and a left menu.** The top bar names the Mac you are controlling.
+- **Looks like Hive.** Same colors, fonts and light/dark themes as the app.
+
+---
+
 ## [2.45.0] — 2026-12-04
 
 ##### 📱 Remote View
