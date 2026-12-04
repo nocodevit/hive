@@ -70,9 +70,10 @@ test.afterAll(async () => {
 })
 
 test('start from the phone, allow a tool, question out, answer in', async () => {
+  await phone.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name: /Agents/ }).click()
   await phone.getByRole('button', { name: /Missy/ }).click()
   await phone.getByLabel('Message').fill('paint the wall')
-  await phone.getByRole('button', { name: 'Start' }).click()
+  await phone.getByRole('button', { name: 'Start', exact: true }).click()
   await expect.poll(got, { timeout: 60000 }).toContain('paint the wall')
 
   const perm = phone.getByRole('group', { name: 'Permission: Bash' })
@@ -102,7 +103,7 @@ test('start from the phone, allow a tool, question out, answer in', async () => 
 
 test('a question answered on the Mac leaves the phone; a late answer is refused', async () => {
   await phone.getByLabel('Message', { exact: true }).fill('again')
-  await phone.getByRole('button', { name: 'Send' }).click()
+  await phone.getByRole('button', { name: 'Send', exact: true }).click()
   const perm = phone.getByRole('group', { name: 'Permission: Bash' })
   await perm.getByRole('button', { name: 'Deny' }).click({ timeout: 15000 })
   await expect.poll(got).toContain('"behavior":"deny"')
@@ -118,13 +119,16 @@ test('a question answered on the Mac leaves the phone; a late answer is refused'
 })
 
 test('Butler is first in the list; a message starts its chat', async () => {
-  await phone.goto(BASE + '/#/')
-  await phone.getByRole('button', { name: 'Menu' }).click()
+  await phone.goto(BASE + '/#/agents')
+  // Butler sits above every agent, under Assistant.
+  await expect(phone.getByRole('main').getByRole('button').first()).toContainText('Butler')
+  await phone.setViewportSize({ width: 1280, height: 800 })
   const menu = phone.getByRole('navigation', { name: 'Menu' })
-  // Overview, Approve, Todos, then Butler before any agent.
+  // Home, Approve, Todos, then Butler before any agent.
   await expect(menu.getByRole('link').nth(3)).toContainText('Butler')
-  await menu.getByRole('link', { name: /Butler/ }).click()
+  await phone.setViewportSize({ width: 390, height: 844 })
+  await phone.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name: /Butler/ }).click()
   await phone.getByLabel('Message').fill('hello butler')
-  await phone.getByRole('button', { name: 'Start' }).click()
+  await phone.getByRole('button', { name: 'Start', exact: true }).click()
   await expect.poll(got, { timeout: 60000 }).toContain('hello butler')
 })

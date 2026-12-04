@@ -54,20 +54,19 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.goto('about:blank')
   await phone.goto(`${BASE}/#pair=${code}`)
 
+  const tabs = phone.getByRole('navigation', { name: 'Tabs' })
+  await expect(phone.getByRole('banner')).toContainText('Controlling', { timeout: 15000 })
+  expect(phone.url()).not.toContain('pair')
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'home.png') })
+  await tabs.getByRole('link', { name: /Todos/ }).click()
+  await expect(phone.getByRole('heading', { name: 'Todos' })).toBeVisible()
+  await expect(phone.getByRole('navigation', { name: 'Menu' })).toBeHidden()
+  await tabs.getByRole('link', { name: /Agents/ }).click()
   const alice = phone.getByRole('button', { name: /Alice/ })
-  await expect(phone.getByRole('button', { name: /Butler/ })).toBeVisible({ timeout: 15000 })
+  await expect(phone.getByRole('button', { name: /Butler/ })).toBeVisible()
   await expect(alice).toContainText('Fix the login bug')
   await expect(alice).toContainText('Done.')
   await expect(phone.getByRole('button', { name: /Cody/ })).toBeVisible()
-  expect(phone.url()).not.toContain('pair')
-  await expect(phone.getByRole('banner')).toContainText('Controlling')
-  // The menu: a drawer on a phone.
-  await phone.getByRole('button', { name: 'Menu' }).click()
-  await phone.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: /Todos/ }).click()
-  await expect(phone.getByRole('heading', { name: 'Todos' })).toBeVisible()
-  await expect(phone.getByRole('navigation', { name: 'Menu' })).toBeHidden()
-  await phone.goBack()
-  await expect(alice).toBeVisible()
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'list.png') })
 
   await alice.click()
@@ -79,6 +78,8 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'chat.png') })
   await phone.setViewportSize({ width: 1280, height: 800 })
   await expect(phone.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: /Cody/ })).toBeVisible()
+  await expect(tabs).toBeHidden()
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   if (process.env.RV_SHOTS) { await phone.screenshot({ path: join(process.env.RV_SHOTS, 'mac.png') }); await hive.screenshot({ path: join(process.env.RV_SHOTS, 'settings.png') }) }
   await phone.setViewportSize({ width: 390, height: 844 })
   await phone.getByRole('button', { name: 'Back to agents' }).click()
@@ -93,7 +94,7 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await hive.getByRole('switch', { name: 'Let paired devices control agents' }).click()
   await expect.poll(post).toEqual({ status: 409, error: 'no_such_agent' })
   await alice.click()
-  await expect(phone.getByRole('button', { name: 'Start' })).toBeVisible()
+  await expect(phone.getByRole('button', { name: 'Start', exact: true })).toBeVisible()
 
   // The message box and an Approve card, with the list answer changed to a running agent.
   await phone.route('**/api/agents', async route => {
@@ -109,13 +110,13 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
     if (fail) { fail = false; await route.abort() } else await route.fulfill({ json: { ok: true } })
   })
   const box = phone.getByLabel('Message')
-  await expect(phone.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 10000 })
+  await expect(phone.getByRole('button', { name: 'Send', exact: true })).toBeVisible({ timeout: 10000 })
   await box.fill('Please add a test')
-  await phone.getByRole('button', { name: 'Send' }).click()
+  await phone.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(phone.getByText('Not sent. Try again.')).toBeVisible()
   await expect(box).toHaveValue('Please add a test')
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'reply.png') })
-  await phone.getByRole('button', { name: 'Send' }).click()
+  await phone.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(box).toHaveValue('')
   expect(bodies).toHaveLength(2)
   expect(bodies[0].id).toBe(bodies[1].id)
@@ -123,6 +124,7 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   const approved: any[] = []
   await phone.route('**/api/approve', async route => { approved.push(route.request().postDataJSON()); await route.fulfill({ json: { ok: true } }) })
   await phone.getByRole('button', { name: 'Back to agents' }).click()
+  await tabs.getByRole('link', { name: /Home/ }).click()
   await expect(phone.getByText('Send the weekly report')).toBeVisible()
   await phone.getByText('Draft', { exact: true }).click()
   await expect(phone.getByText('Hi team, numbers attached.')).toBeVisible()
@@ -133,8 +135,7 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.unroute('**/api/approve')
 
   // Todos from the phone: add one, tick it done.
-  await phone.getByRole('button', { name: 'Menu' }).click()
-  await phone.getByRole('link', { name: /Todos/ }).click()
+  await tabs.getByRole('link', { name: /Todos/ }).click()
   await phone.getByLabel('New todo').fill('Renew the domain')
   await phone.getByRole('button', { name: 'Add' }).click()
   const done = phone.getByRole('checkbox', { name: 'Done: Renew the domain' })

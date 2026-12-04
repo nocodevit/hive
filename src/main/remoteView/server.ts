@@ -149,7 +149,8 @@ export interface HandlerDeps {
   machine?: string
 }
 
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+// Fonts come from Google Fonts, as in the Hive window; nothing else leaves the tailnet.
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 export function createViewHandler(deps: HandlerDeps) {
   // A phone that lost the answer may send the same message again: it goes in once.

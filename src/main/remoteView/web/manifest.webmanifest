@@ -1,1 +1,1 @@
-{ "name": "Hive", "short_name": "Hive", "start_url": "/", "display": "standalone", "background_color": "#0f0a1a", "theme_color": "#0f0a1a", "icons": [{ "src": "/icon.png", "sizes": "180x180", "type": "image/png" }] }
+{ "name": "Hive", "short_name": "Hive", "start_url": "/", "display": "standalone", "background_color": "#150e24", "theme_color": "#150e24", "icons": [{ "src": "/icon.png", "sizes": "180x180", "type": "image/png" }] }

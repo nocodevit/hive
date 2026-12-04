@@ -2,16 +2,25 @@
 ;(() => {
   const root = document.getElementById('app')
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
+  const icon = (name, cls) => {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    s.setAttribute('class', 'ic' + (cls ? ' ' + cls : '')); s.setAttribute('aria-hidden', 'true')
+    const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#i-' + name); s.append(u)
+    return s
+  }
+  const dot = state => el('i', 'dot ' + (state || 'off'))
+  const initial = name => (name || '?').slice(0, 1).toUpperCase()
   const GROUPS = [['needs', 'Needs you'], ['working', 'Working'], ['idle', 'Idle'], ['off', 'Off']]
   const STATE = { needs: 'Needs you', working: 'Working', idle: 'Idle', off: 'Off' }
-  const WORK = { sent: ['sent', 'agent'], working: ['working', 'agent'], quiet: ['no report', 'warn'], needs_you: ['needs you', 'you'], blocked: ['blocked', 'you'], check: ['check it', 'you'], stalled: ['gone quiet', 'warn'] }
+  const WORK = { sent: ['sent', 'working'], working: ['working', 'working'], quiet: ['no report', 'off'], needs_you: ['needs you', 'needs'], blocked: ['blocked', 'needs'], check: ['check it', 'needs'], stalled: ['gone quiet', 'off'] }
+  const TITLES = { home: 'Hive', agents: 'Agents', approve: 'Approve', todos: 'Todos' }
   let agents = [], approvals = [], todos = [], replies = false, machine = '', drafts = {}, sending = false, version = '', timer = 0, seq = 0, ui = null
-  let view = { kind: 'home', id: '' }, todoTab = 'open'
-  const keys = { side: '', page: '' }
+  let view = { kind: 'home', id: '' }, showDone = false, moved = false
+  const keys = { side: '', page: '', tabs: '' }
+  const busy = {}, errs = {}
   // Unsent text survives a refresh or a closed tab (this device only).
   try { drafts = JSON.parse(localStorage.getItem('hive-drafts') || '{}') || {} } catch { drafts = {} }
   const keepDrafts = () => { try { localStorage.setItem('hive-drafts', JSON.stringify(drafts)) } catch { /* private mode */ } }
-  const busy = {}, errs = {}
 
   const get = async path => {
     const r = await fetch(path, { credentials: 'same-origin', signal: AbortSignal.timeout(10000) })
@@ -26,18 +35,17 @@
     return m < 1 ? 'now' : m < 60 ? m + 'm' : m < 1440 ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd'
   }
   const dueText = d => {
-    if (!d) return ''
     const today = new Date(); today.setHours(0, 0, 0, 0)
     const [y, mo, da] = d.split('-').map(Number)
-    const days = Math.round((new Date(y, mo - 1, da) - today) / 86400000)
+    const at = new Date(y, mo - 1, da), days = Math.round((at - today) / 86400000)
     if (days === 0) return 'Today'
     if (days === 1) return 'Tomorrow'
     if (days === -1) return 'Yesterday'
     if (days < 0) return Math.abs(days) + ' days late'
-    if (days < 7) return new Date(y, mo - 1, da).toLocaleDateString([], { weekday: 'short' })
-    return new Date(y, mo - 1, da).toLocaleDateString([], { month: 'short', day: 'numeric' })
+    if (days < 7) return at.toLocaleDateString([], { weekday: 'short' })
+    return at.toLocaleDateString([], { month: 'short', day: 'numeric' })
   }
-  const WHY = { replies_off: 'Control is off in Hive settings.', no_session: 'Could not start this chat. Is Hive open on the Mac?', already_answered: 'This was already answered.', bad_answer: 'Answer every question.', no_such_agent: 'This agent is gone.', not_pending: 'This was already handled.', in_progress: 'Already running.', no_executor: 'Hive cannot do this one yet.', bad_request: 'Check what you typed.' }
+  const WHY = { replies_off: 'Control is off in Hive settings.', no_session: 'Could not start this chat. Is Hive open on the Mac?', already_answered: 'This was already answered.', bad_answer: 'Answer every question.', no_such_agent: 'This agent is gone.', not_pending: 'This was already handled.', in_progress: 'Still working on it…', no_executor: 'Hive cannot do this one yet.', bad_request: 'Check what you typed.' }
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('')
   // POST to Hive; resolves to '' when done, null when unpaired, else the text to show.
   async function post(path, payload, ms) {
@@ -64,10 +72,11 @@
   // ── Pairing ────────────────────────────────────────────────────────────
   function showPair(err) {
     clearTimeout(timer); ui = null
-    const box = el('form', 'pair')
+    document.body.className = ''
+    const box = el('form', 'pair card')
     const input = el('input'); input.inputMode = 'numeric'; input.autocomplete = 'one-time-code'; input.maxLength = 9; input.setAttribute('aria-label', 'Pairing code')
     const msg = el('p', 'err', err || ''); msg.setAttribute('role', 'alert')
-    const btn = el('button', '', 'Pair this device'); btn.type = 'submit'
+    const btn = el('button', 'btn pri', 'Pair this device'); btn.type = 'submit'
     box.append(el('div', 'logo big', 'H'), el('h1', '', 'Pair with Hive'), el('p', '', 'On your Mac: Hive › Settings › Remote View › Pair a device. Enter the code here.'), input, btn, msg)
     box.onsubmit = e => { e.preventDefault(); void pair(input.value) }
     root.replaceChildren(box)
@@ -81,207 +90,275 @@
     showPair(j.error === 'no_code' ? 'This code has expired. Make a new one in Hive.' : 'Wrong code.')
   }
 
-  // ── Shell: top bar, left menu, page ────────────────────────────────────
+  // ── Shell: header, left menu (wide), tab bar (phone) ───────────────────
   function build() {
-    const top = el('header', 'topbar')
-    const menuBtn = el('button', 'iconbtn menubtn', '☰'); menuBtn.setAttribute('aria-label', 'Menu'); menuBtn.setAttribute('aria-expanded', 'false'); menuBtn.setAttribute('aria-controls', 'side')
-    const backBtn = el('button', 'iconbtn backbtn', '‹'); backBtn.setAttribute('aria-label', 'Back to agents'); backBtn.onclick = () => go('#/')
-    const brand = el('a', 'brand'); brand.href = '#/'; brand.setAttribute('aria-label', 'Hive overview'); brand.append(el('span', 'logo', 'H'), el('span', 'brandname', 'Hive'))
-    const dest = el('div', 'dest'); const destLabel = el('span', 'destlabel', 'Controlling'), destName = el('strong', 'destname', '…'), destUrl = el('span', 'desturl', location.host)
-    dest.append(destLabel, destName, destUrl)
-    const status = el('span', 'status', 'Connecting'); status.setAttribute('role', 'status')
-    top.append(menuBtn, backBtn, brand, dest, status)
+    const top = el('header', 'top')
+    const brand = el('a', 'brand'); brand.href = '#/'; brand.setAttribute('aria-label', 'Hive home'); brand.append(el('span', 'logo', 'H'), el('span', '', 'Hive'))
+    const mac = el('div', 'mac'), live = el('i', 'live'), macName = el('b', '', '…'), host = el('code', '', location.host), status = el('span', 'status', 'Connecting')
+    status.setAttribute('role', 'status')
+    mac.append(live, el('span', '', 'Controlling'), macName, host, status)
+    const big = el('h1', 'big', 'Hive')
+    top.append(brand, mac, big)
 
     const shell = el('div', 'shell')
-    const side = el('nav', 'side'); side.setAttribute('aria-label', 'Menu'); side.id = 'side'
-    const scrim = el('div', 'scrim'); scrim.hidden = true
+    const side = el('nav', 'side'); side.setAttribute('aria-label', 'Menu')
     const main = el('main', 'page')
-    shell.append(side, scrim, main)
+    shell.append(side, main)
+    const tabs = el('nav', 'tabs'); tabs.setAttribute('aria-label', 'Tabs')
 
-    // Chat page parts, made once so drafts and picks survive refreshes.
+    // Chat parts, made once so drafts and picks survive refreshes.
     const chat = el('section', 'chat'); chat.setAttribute('aria-label', 'Chat')
-    const head = el('div', 'chathead'), title = el('div', 'name'), sub = el('div', 'sub')
-    head.append(title, sub)
+    const head = el('div', 'chathead')
+    const back = el('button', 'back'); back.append(icon('back')); back.setAttribute('aria-label', 'Back to agents')
+    back.onclick = () => { if (moved) history.back(); else go('#/') }
+    const av = el('span', 'av'), avText = el('span', ''), avDot = dot('off')
+    av.append(avText, avDot)
+    const tbox = el('div', 'chattitle'), title = el('div', 'name'), sub = el('div', 'sub')
+    tbox.append(title, sub); head.append(back, av, tbox)
+    const card = el('div', 'chatcard')
     const msgs = el('div', 'msgs')
+    const sheet = el('div', 'sheet'); sheet.hidden = true
     const perms = el('div', 'perms'); perms.hidden = true
     const ask = el('form', 'askbox'); ask.hidden = true; ask.setAttribute('aria-label', 'Question')
+    sheet.append(perms, ask)
     const note = el('div', 'note'); note.setAttribute('role', 'status'); note.hidden = true
-    const form = el('form', 'composer'), box = el('textarea'), btn = el('button', '', 'Send')
+    const form = el('form', 'composer'), box = el('textarea'), row = el('div', 'ctl'), btn = el('button', 'send'), btnLabel = el('span', 'sendlabel', 'Send')
     box.rows = 1; box.maxLength = 8000; box.placeholder = 'Message'; box.setAttribute('aria-label', 'Message'); btn.type = 'submit'
+    btn.append(icon('up'), btnLabel)
+    row.append(btn)
     const grow = () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 160) + 'px' }
     box.oninput = () => { drafts[view.id] = { text: box.value, id: drafts[view.id]?.id || '' }; keepDrafts(); grow() }
     box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); form.requestSubmit() } }
     form.onsubmit = e => { e.preventDefault(); void send() }
-    form.append(box, btn); form.hidden = true
-    chat.append(head, msgs, perms, ask, note, form)
+    form.append(box, row); form.hidden = true
+    card.append(msgs, sheet, note, form)
+    chat.append(head, card)
 
     const list = el('div', 'list')
     const stale = el('div', 'stale', 'Cannot reach Hive. Is the Mac awake and Hive open?'); stale.hidden = true; stale.setAttribute('role', 'alert')
-    root.replaceChildren(top, stale, shell)
-    ui = { top, menuBtn, destLabel, destName, status, stale, side, scrim, main, list, chat, title, sub, msgs, perms, ask, note, form, box, btn, grow, problem: '' }
-
-    const setMenu = on => {
-      side.classList.toggle('show', on); scrim.hidden = !on; menuBtn.setAttribute('aria-expanded', String(on)); menuBtn.textContent = on ? '✕' : '☰'
-      if (on) side.querySelector('[aria-current]')?.focus({ preventScroll: true })
-    }
-    ui.setMenu = setMenu
-    menuBtn.onclick = () => setMenu(!side.classList.contains('show'))
-    scrim.onclick = () => setMenu(false)
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui && side.classList.contains('show')) { setMenu(false); menuBtn.focus() } })
-    keys.side = keys.page = ''
+    root.replaceChildren(top, stale, shell, tabs)
+    ui = { big, live, macName, status, stale, side, main, tabs, list, chat, avText, avDot, title, sub, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
+    keys.side = keys.page = keys.tabs = ''
   }
 
   const go = hash => { if (location.hash !== hash) location.hash = hash; else route() }
   function route() {
-    const m = /^#\/(approve|todos|a\/(.+))?$/.exec(location.hash || '#/')
-    const next = !m || !m[1] ? { kind: 'home', id: '' } : m[1] === 'approve' || m[1] === 'todos' ? { kind: m[1], id: '' } : { kind: 'chat', id: decodeURIComponent(m[2]) }
+    const m = /^#\/(agents|approve|todos|a\/(.+))?$/.exec(location.hash || '#/')
+    const next = !m || !m[1] ? { kind: 'home', id: '' } : m[2] ? { kind: 'chat', id: decodeURIComponent(m[2]) } : { kind: m[1], id: '' }
     const changed = next.kind !== view.kind || next.id !== view.id
     view = next
     if (!ui) return
-    ui.setMenu(false)
     if (changed) {
       version = ''; ui.problem = ''; keys.page = ''
       ui.box.value = drafts[view.id]?.text || ''; ui.grow()
       ui.msgs.replaceChildren(el('div', 'empty', 'Loading…'))
-      ui.main.scrollTop = 0; ui.list.scrollTop = 0
+      ui.list.scrollTop = 0
     }
     draw()
     void tick()
   }
 
-  function draw() { drawTop(); drawSide(); drawPage() }
+  function draw() { drawTop(); drawSide(); drawTabs(); drawPage() }
+
+  const agentHash = id => '#/a/' + encodeURIComponent(id)
+  const needCount = () => agents.filter(a => a.state === 'needs').length
+  const openTodos = () => todos.filter(t => t.status === 'open')
+  const butlerRow = () => agents.find(a => a.agentId === 'butler')
+  const others = state => agents.filter(a => a.state === state && a.agentId !== 'butler').sort((a, b) => b.updatedAt - a.updatedAt)
 
   function drawTop() {
     const name = machine || 'Mac'
-    const a = view.kind === 'chat' ? agents.find(x => x.agentId === view.id) : null
     document.body.classList.toggle('in-chat', view.kind === 'chat')
-    // In a chat the machine moves into the label and the agent takes the name line.
-    ui.destLabel.textContent = a ? 'Controlling · ' + name : 'Controlling'
-    ui.destName.textContent = a ? [a.agent, a.project].filter(Boolean).join(' · ') : name
-    document.title = (a ? a.agent + ' · ' : '') + 'Hive · ' + name
+    ui.macName.textContent = name
+    ui.big.textContent = TITLES[view.kind] || 'Hive'
+    const a = view.kind === 'chat' ? agents.find(x => x.agentId === view.id) : null
+    document.title = (a ? a.agent + ' · ' : view.kind !== 'home' && TITLES[view.kind] ? TITLES[view.kind] + ' · ' : '') + 'Hive · ' + name
   }
 
-  const needCount = () => agents.filter(a => a.state === 'needs').length
-  const openTodos = () => todos.filter(t => t.status === 'open')
+  function navLink(hash, text, opts = {}) {
+    const a = el('a', 'ni')
+    a.href = hash
+    if (opts.agent) { const v = el('span', 'av sm'); v.append(el('span', '', initial(opts.agent.agent)), dot(opts.agent.state)); a.append(v) }
+    else if (opts.icon) a.append(icon(opts.icon))
+    const t = el('span', 'nl'); t.append(el('span', 'nn', text)); if (opts.sub) t.append(el('small', '', opts.sub))
+    a.append(t)
+    if (opts.count) a.append(el('span', 'count' + (opts.hot ? ' hot' : ''), String(opts.count)))
+    if (opts.current) a.setAttribute('aria-current', 'page')
+    return a
+  }
   function drawSide() {
     const key = JSON.stringify([agents.map(a => [a.agentId, a.agent, a.project, a.state]), approvals.length, openTodos().length, view])
     if (key === keys.side) return
     keys.side = key
-    const link = (hash, label, opts = {}) => {
-      const a = el('a', 'navitem')
-      a.href = hash
-      if (opts.dot) a.append(el('span', 'dot ' + opts.dot))
-      if (opts.icon) { const i = el('span', 'navicon', opts.icon); i.setAttribute('aria-hidden', 'true'); a.append(i) }
-      const t = el('span', 'navlabel'); t.append(el('span', 'navname', label)); if (opts.sub) t.append(el('span', 'navsub', opts.sub))
-      a.append(t)
-      if (opts.badge) a.append(el('span', 'badge' + (opts.quiet ? ' quiet' : ''), String(opts.badge)))
-      if (opts.current) a.setAttribute('aria-current', 'page')
-      return a
-    }
-    const out = []
-    out.push(link('#/', 'Overview', { icon: '◫', badge: needCount() || '', current: view.kind === 'home' }))
-    out.push(link('#/approve', 'Approve', { icon: '✓', badge: approvals.length || '', current: view.kind === 'approve' }))
-    out.push(link('#/todos', 'Todos', { icon: '☐', badge: openTodos().length || '', quiet: true, current: view.kind === 'todos' }))
-    const butler = agents.find(a => a.agentId === 'butler')
-    if (butler) {
-      out.push(el('h3', '', 'Assistant'))
-      out.push(link('#/a/butler', 'Butler', { dot: butler.state, sub: STATE[butler.state], current: view.kind === 'chat' && view.id === 'butler' }))
-    }
-    for (const [state, label] of GROUPS) {
-      const rows = agents.filter(a => a.state === state && a.agentId !== 'butler').sort((a, b) => b.updatedAt - a.updatedAt)
+    const cur = (k, id) => view.kind === k && (!id || view.id === id)
+    const out = [
+      navLink('#/', 'Home', { icon: 'home', count: needCount(), hot: true, current: cur('home') }),
+      navLink('#/approve', 'Approve', { icon: 'approve', count: approvals.length, hot: true, current: cur('approve') }),
+      navLink('#/todos', 'Todos', { icon: 'todo', count: openTodos().length, current: cur('todos') })
+    ]
+    const b = butlerRow()
+    if (b) out.push(navLink(agentHash('butler'), 'Butler', { icon: 'butler', sub: STATE[b.state], current: cur('chat', 'butler') }))
+    for (const [state, text] of GROUPS) {
+      const rows = others(state)
       if (!rows.length) continue
-      out.push(el('h3', '', label + ' · ' + rows.length))
-      for (const a of rows) out.push(link('#/a/' + encodeURIComponent(a.agentId), a.agent, { dot: a.state, sub: a.project, current: view.kind === 'chat' && view.id === a.agentId }))
+      out.push(el('div', 'label', text + ' · ' + rows.length))
+      for (const a of rows) out.push(navLink(agentHash(a.agentId), a.agent, { agent: a, sub: a.project, current: cur('chat', a.agentId) }))
     }
     const keep = ui.side.scrollTop
     ui.side.replaceChildren(...out)
     ui.side.scrollTop = keep
+  }
+  function drawTabs() {
+    const key = JSON.stringify([view, needCount(), approvals.length])
+    if (key === keys.tabs) return
+    keys.tabs = key
+    const tab = (hash, text, name, on, count) => {
+      const a = el('a', 'tab'); a.href = hash
+      a.append(icon(name), el('span', '', text))
+      if (count) a.append(el('span', 'count hot', String(count)))
+      if (on) a.setAttribute('aria-current', 'page')
+      return a
+    }
+    ui.tabs.replaceChildren(
+      tab('#/', 'Home', 'home', view.kind === 'home', needCount()),
+      tab('#/agents', 'Agents', 'agents', view.kind === 'agents'),
+      tab(agentHash('butler'), 'Butler', 'butler', view.kind === 'chat' && view.id === 'butler'),
+      tab('#/approve', 'Approve', 'approve', view.kind === 'approve', approvals.length),
+      tab('#/todos', 'Todos', 'todo', view.kind === 'todos')
+    )
   }
 
   function drawPage() {
     if (view.kind === 'chat') {
       if (ui.main.firstChild !== ui.chat) ui.main.replaceChildren(ui.chat)
       const a = agents.find(x => x.agentId === view.id)
-      if (a) ui.title.textContent = a.agent
-      ui.sub.textContent = a ? [a.project, STATE[a.state]].filter(Boolean).join(' · ') : ''
+      if (a) {
+        ui.title.textContent = a.agent
+        ui.avText.textContent = initial(a.agent)
+        ui.avDot.className = 'dot ' + a.state
+        ui.sub.textContent = [a.project, STATE[a.state], machine].filter(Boolean).join(' · ')
+      }
       return drawComposer()
     }
-    const key = JSON.stringify([view.kind, todoTab, agents, approvals, view.kind === 'todos' ? todos : 0, replies, busy, errs, Math.floor(Date.now() / 60000)])
+    const key = JSON.stringify([view.kind, showDone, agents, approvals, view.kind === 'todos' ? todos : 0, replies, busy, errs, Math.floor(Date.now() / 60000)])
     if (key === keys.page && ui.main.firstChild === ui.list) return
     // Never rebuild under the owner's typing.
     if (ui.main.firstChild === ui.list && ui.list.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return
     keys.page = key
     const keep = ui.list.scrollTop
-    const out = view.kind === 'approve' ? approvePage() : view.kind === 'todos' ? todosPage() : homePage()
+    const out = view.kind === 'approve' ? approvePage() : view.kind === 'todos' ? todosPage() : view.kind === 'agents' ? agentsPage() : homePage()
     ui.list.replaceChildren(...out)
     if (ui.main.firstChild !== ui.list) ui.main.replaceChildren(ui.list)
     ui.list.scrollTop = keep
   }
-  function pageHead(title, sub) {
-    const h = el('div', 'pagehead'); h.append(el('h1', '', title), el('div', 'sub', sub)); return h
-  }
+  const pageHead = (title, sub) => { const h = el('div', 'pagehead'); h.append(el('h2', '', title), el('span', '', sub)); return h }
+  const label = (text, link) => { const l = el('div', 'label', text); if (link) { const a = el('a', '', link[0]); a.href = link[1]; l.append(a) } return l }
+
   function homePage() {
-    const out = []
     const n = needCount()
-    out.push(pageHead('Overview', agents.length + ' agents' + (n ? ' · ' + n + ' need you' : '')))
-    const stats = el('div', 'stats')
-    for (const [state, label] of GROUPS) {
-      const s = el('div', 'stat ' + state); s.append(el('span', 'statnum', String(agents.filter(a => a.state === state).length)), el('span', 'statlabel', label))
-      stats.append(s)
+    const out = [pageHead('Home', agents.length + ' agents' + (n ? ' · ' + n + ' need you' : ''))]
+    const sum = el('a', 'card sum'); sum.href = '#/agents'; sum.setAttribute('aria-label', 'All agents')
+    for (const [state, text] of GROUPS) {
+      const c = el('span', 'sumcell'), s = el('span', '')
+      s.append(dot(state), text)
+      c.append(el('b', '', String(agents.filter(a => a.state === state).length)), s)
+      sum.append(c)
     }
-    out.push(stats)
+    out.push(sum)
     const needs = agents.filter(a => a.state === 'needs').sort((a, b) => b.updatedAt - a.updatedAt)
     if (needs.length || approvals.length) {
-      out.push(el('h2', '', 'Needs you'))
-      const grid = el('div', 'grid')
-      for (const a of needs) grid.append(agentCard(a))
-      for (const ap of approvals) grid.append(approvalCard(ap))
-      out.push(grid)
+      out.push(label('Needs you'))
+      const g = el('div', 'grid')
+      for (const a of needs) g.append(replies && a.permissions && a.permissions.length ? permCard(a, a.permissions[0], true) : agentRow(a, true))
+      for (const ap of approvals) g.append(approvalCard(ap))
+      out.push(g)
     }
-    const butler = agents.find(a => a.agentId === 'butler')
-    if (butler && butler.state !== 'needs') { out.push(el('h2', '', 'Assistant')); const g = el('div', 'grid'); g.append(agentCard(butler)); out.push(g) }
-    for (const [state, label] of GROUPS.slice(1)) {
-      const rows = agents.filter(a => a.state === state && a.agentId !== 'butler').sort((a, b) => b.updatedAt - a.updatedAt)
+    const working = others('working')
+    if (working.length) {
+      out.push(label('Working · ' + working.length, ['All agents', '#/agents']))
+      const g = el('div', 'grid')
+      for (const a of working) g.append(agentRow(a, true))
+      out.push(g)
+    }
+    if (!agents.length) out.push(el('div', 'card empty', 'No agents yet.'))
+    else if (!needs.length && !approvals.length && !working.length) out.push(label('All quiet', ['All agents', '#/agents']), el('div', 'card empty', 'Nothing needs you and nobody is working.'))
+    return out
+  }
+  function agentsPage() {
+    const out = [pageHead('Agents', agents.length + ' agents')]
+    const b = butlerRow()
+    if (b) { out.push(label('Assistant')); const c = el('div', 'card rows'); c.append(agentRow(b)); out.push(c) }
+    for (const [state, text] of GROUPS) {
+      const rows = others(state)
       if (!rows.length) continue
-      out.push(el('h2', '', label + ' · ' + rows.length))
-      const grid = el('div', 'grid')
-      for (const a of rows) grid.append(agentCard(a))
-      out.push(grid)
+      out.push(label(text + ' · ' + rows.length))
+      const c = el('div', 'card rows')
+      for (const a of rows) c.append(agentRow(a))
+      out.push(c)
     }
-    if (!agents.length) out.push(el('div', 'empty', 'No agents yet.'))
+    if (!agents.length) out.push(el('div', 'card empty', 'No agents yet.'))
     return out
   }
   function approvePage() {
     const out = [pageHead('Approve', approvals.length ? approvals.length + ' waiting · Butler drafted these' : 'Nothing to approve')]
-    if (!approvals.length) out.push(el('div', 'empty', 'All clear.'))
-    const grid = el('div', 'grid wide')
-    for (const ap of approvals) grid.append(approvalCard(ap, true))
-    out.push(grid)
+    if (!approvals.length) out.push(el('div', 'card empty', 'All clear.'))
+    const g = el('div', 'grid wide')
+    for (const ap of approvals) g.append(approvalCard(ap, true))
+    out.push(g)
     return out
   }
-  function agentCard(a) {
-    const b = el('button', 'card ' + a.state)
-    const top = el('div', 'cardtop')
-    top.append(el('span', 'dot ' + a.state), el('span', 'name', a.agent), el('span', 'proj', a.project), el('span', 'ago', ago(a.updatedAt)))
-    b.append(top)
-    const line = (tag, text, cls) => { const d = el('div', 'line ' + (cls || '')); d.append(el('b', '', tag), text); b.append(d) }
-    if (a.question) line('Asks', a.question.questions[0]?.question || '', 'ask')
-    else if (a.permissions && a.permissions.length) line('Asks', 'Allow ' + a.permissions[0].tool + (a.permissions[0].hint ? ' · ' + a.permissions[0].hint : '') + '?', 'ask')
-    else if (a.ask) line('Asks', a.ask, 'ask')
-    if (a.task) line('Task', a.task)
-    if (a.reply && a.reply !== a.ask) line('Last', a.reply)
-    b.onclick = () => go('#/a/' + encodeURIComponent(a.agentId))
+
+  function agentRow(a, own) {
+    const b = el('button', 'row' + (own ? ' card' : ''))
+    const v = el('span', 'av'); v.append(el('span', '', initial(a.agent)), dot(a.state))
+    const t = el('span', 'rt'), n = el('span', 'rn')
+    n.append(el('b', '', a.agent), el('span', '', a.project), el('time', '', ago(a.updatedAt)))
+    t.append(n)
+    let line = '', ask = false
+    if (a.question) { line = a.question.questions[0]?.question || ''; ask = true }
+    else if (a.permissions && a.permissions.length) { line = 'Allow ' + a.permissions[0].tool + (a.permissions[0].hint ? ' · ' + a.permissions[0].hint : '') + '?'; ask = true }
+    else if (a.ask) { line = a.ask; ask = true }
+    else line = [a.task, a.reply].filter(Boolean).join(' · ') || (a.state === 'off' ? 'Send a message to start it' : '')
+    if (line) t.append(el('span', 'rs' + (ask ? ' ask' : ''), line))
+    b.append(v, t, icon('chev', 'chev'))
+    b.onclick = () => go(agentHash(a.agentId))
     return b
   }
+  const who = (state, name, rest) => { const w = el('div', 'who'); w.append(dot(state)); if (name) w.append(el('b', '', name)); if (rest) w.append(el('span', '', rest)); return w }
+
+  async function permit(a, p, allow, buttons) {
+    buttons.forEach(b => { b.disabled = true })
+    const err = await post('/api/permit', { agentId: a.agentId, requestId: p.requestId, allow })
+    if (err === null || !ui) return
+    if (err) { errs['p:' + p.requestId] = err; buttons.forEach(b => { b.disabled = false }) }
+    else { delete errs['p:' + p.requestId]; const now = agents.find(v => v.agentId === a.agentId); if (now) now.permissions = (now.permissions || []).filter(x => x.requestId !== p.requestId) }
+    if (view.kind === 'chat') ui.problem = err
+    keys.page = ''; permKey = ''; draw(); void tick()
+  }
+  function permCard(a, p, standalone) {
+    const c = el('div', standalone ? 'card act' : 'perm')
+    c.setAttribute('role', 'group'); c.setAttribute('aria-label', 'Permission: ' + p.tool)
+    c.append(who('needs', standalone ? a.agent : '', (standalone && a.project ? a.project + ' · ' : '') + 'asks permission'))
+    c.append(el('h3', '', 'Allow ' + p.tool + '?'))
+    if (p.hint) c.append(el('pre', 'cmd', p.hint))
+    const row = el('div', 'btns'), yes = el('button', 'btn pri', 'Allow'), no = el('button', 'btn', 'Deny')
+    yes.onclick = () => permit(a, p, true, [yes, no]); no.onclick = () => permit(a, p, false, [yes, no])
+    row.append(yes, no); c.append(row)
+    if (standalone && errs['p:' + p.requestId]) c.append(el('div', 'err', errs['p:' + p.requestId]))
+    return c
+  }
   function approvalCard(ap, open) {
-    const c = el('div', 'card approve')
+    const c = el('div', 'card act')
     c.setAttribute('role', 'group'); c.setAttribute('aria-label', 'Approve: ' + ap.title)
-    c.append(el('div', 'name', ap.title))
-    if (ap.subtitle) c.append(el('div', 'line', ap.subtitle))
-    if (ap.draft) { const d = el('details'); d.open = !!open; d.append(el('summary', '', 'Draft'), el('pre', '', ap.draft)); c.append(d) }
+    const parts = (ap.subtitle || '').split('·').map(s => s.trim()).filter(Boolean)
+    const w = el('div', 'who'); w.append(el('span', 'tag', parts[0] || 'Approve')); if (parts.length > 1) w.append(el('span', '', parts.slice(1).join(' · ')))
+    c.append(w, el('h3', '', ap.title))
+    if (ap.draft) {
+      if (open) c.append(el('div', 'draft', ap.draft))
+      else { const d = el('details'); d.append(el('summary', '', 'Draft'), el('div', 'draft', ap.draft)); c.append(d) }
+    }
     if (replies) {
-      const row = el('div', 'btns'), yes = el('button', 'primary', ap.action || 'Approve'), no = el('button', '', 'Reject'), msg = el('div', 'err', errs[ap.id] || '')
-      msg.setAttribute('role', 'status')
+      const row = el('div', 'btns'), yes = el('button', 'btn pri', ap.action || 'Approve'), no = el('button', 'btn', 'Reject')
       yes.disabled = no.disabled = !!busy[ap.id]
       const act = async ok => {
         busy[ap.id] = true; delete errs[ap.id]; drawPage()
@@ -293,19 +370,21 @@
         draw(); void tick()
       }
       yes.onclick = () => act(true); no.onclick = () => act(false)
-      row.append(yes, no); c.append(row, msg)
-    } else c.append(el('div', 'line muted', 'Turn on control in Hive settings to approve from here.'))
+      row.append(yes, no); c.append(row)
+      if (errs[ap.id]) { const m = el('div', 'err', errs[ap.id]); m.setAttribute('role', 'status'); c.append(m) }
+    } else c.append(el('div', 'muted', 'Turn on control in Hive settings to approve from here.'))
     return c
   }
+
   function todosPage() {
     const open = openTodos(), done = todos.filter(t => t.status === 'done')
-    const needYou = open.filter(t => t.work && WORK[t.work.state] && WORK[t.work.state][1] === 'you').length
+    const needYou = open.filter(t => t.work && WORK[t.work.state] && WORK[t.work.state][1] === 'needs').length
     const out = [pageHead('Todos', open.length + ' open' + (needYou ? ' · ' + needYou + ' need you' : ''))]
     if (replies) {
-      const f = el('form', 'addrow'), input = el('input'), b = el('button', 'primary', 'Add'), msg = el('div', 'err', errs.add || '')
-      input.placeholder = 'Add a todo'; input.maxLength = 200; input.setAttribute('aria-label', 'New todo'); input.value = drafts['todo'] || ''
+      const f = el('form', 'card add'), input = el('input'), b = el('button', 'addbtn')
+      b.append(icon('plus')); b.setAttribute('aria-label', 'Add'); b.type = 'submit'; b.disabled = !!busy.add
+      input.placeholder = 'Add a todo'; input.maxLength = 200; input.setAttribute('aria-label', 'New todo'); input.value = drafts['todo'] || ''; input.enterKeyHint = 'done'
       input.oninput = () => { drafts['todo'] = input.value; keepDrafts() }
-      b.type = 'submit'; b.disabled = !!busy.add
       f.onsubmit = async e => {
         e.preventDefault()
         const title = input.value.trim()
@@ -317,24 +396,24 @@
         if (err) errs.add = err; else { drafts['todo'] = ''; keepDrafts(); input.value = '' }
         input.blur(); keys.page = ''; void tick()
       }
-      f.append(input, b); out.push(f, msg)
+      f.append(b, input); out.push(f)
+      if (errs.add) out.push(el('div', 'err', errs.add))
     }
-    const tabs = el('div', 'tabs'); tabs.setAttribute('role', 'tablist')
-    for (const [k, label] of [['open', 'Open · ' + open.length], ['done', 'Done']]) {
-      const t = el('button', 'tab', label); t.setAttribute('role', 'tab'); t.setAttribute('aria-selected', String(todoTab === k))
-      t.onclick = () => { todoTab = k; keys.page = ''; drawPage() }
-      tabs.append(t)
+    const rows = open.slice().sort((a, b) => (a.priority - b.priority) || ((a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : 0) || b.createdAt - a.createdAt)
+    out.push(label('Open · ' + open.length))
+    if (rows.length) { const c = el('div', 'card rows'); for (const t of rows) c.append(todoRow(t)); out.push(c) }
+    else out.push(el('div', 'card empty', 'Nothing open.'))
+    if (done.length) {
+      const l = label('Done · ' + done.length)
+      const tg = el('button', 'linkbtn', showDone ? 'Hide' : 'Show'); tg.setAttribute('aria-expanded', String(showDone))
+      tg.onclick = () => { showDone = !showDone; keys.page = ''; drawPage() }
+      l.append(tg); out.push(l)
+      if (showDone) { const c = el('div', 'card rows'); for (const t of done) c.append(todoRow(t)); out.push(c) }
     }
-    out.push(tabs)
-    const rows = todoTab === 'open'
-      ? open.slice().sort((a, b) => (a.priority - b.priority) || ((a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : 0) || b.createdAt - a.createdAt)
-      : done
-    if (!rows.length) out.push(el('div', 'empty', todoTab === 'open' ? 'Nothing open.' : 'Nothing done yet.'))
-    for (const t of rows) out.push(todoRow(t))
     return out
   }
   function todoRow(t) {
-    const row = el('div', 'todo' + (t.status === 'done' ? ' done' : ''))
+    const row = el('div', 'td' + (t.status === 'done' ? ' done' : ''))
     const check = el('button', 'check'); check.setAttribute('role', 'checkbox'); check.setAttribute('aria-checked', String(t.status === 'done'))
     check.setAttribute('aria-label', (t.status === 'done' ? 'Reopen: ' : 'Done: ') + t.title)
     check.disabled = !replies || !!busy[t.id]
@@ -344,23 +423,23 @@
       delete busy[t.id]
       if (err === null || !ui) return
       if (err) errs[t.id] = err; else { delete errs[t.id]; t.status = t.status === 'done' ? 'open' : 'done' }
-      keys.page = ''; drawPage(); drawSide(); void tick()
+      keys.page = ''; draw(); void tick()
     }
     const main = el(t.assignee ? 'button' : 'div', 'tt')
-    main.append(el('div', 'name', t.title))
-    const meta = el('div', 'meta')
-    if (t.priority === 1) meta.append(el('span', 'chip p1', 'P1'))
-    if (t.due) meta.append(el('span', 'due' + (t.status === 'open' && t.due < new Date().toISOString().slice(0, 10) ? ' late' : ''), dueText(t.due)))
-    if (t.work && WORK[t.work.state] && t.status === 'open') meta.append(el('span', 'chip ' + WORK[t.work.state][1], WORK[t.work.state][0]))
-    if (t.assignee) meta.append(el('span', '', t.assignee.agent + (t.assignee.project ? ' · ' + t.assignee.project : '')))
+    main.append(el('span', 't', t.title))
+    const meta = el('span', 'meta')
+    if (t.priority === 1) meta.append(el('span', 'tag p1', 'P1'))
+    if (t.due) meta.append(el('time', t.status === 'open' && t.due < new Date().toISOString().slice(0, 10) ? 'late' : '', dueText(t.due)))
+    if (t.work && WORK[t.work.state] && t.status === 'open') { const s = el('span', 'st'); s.append(dot(WORK[t.work.state][1]), WORK[t.work.state][0]); meta.append(s) }
+    if (t.assignee) meta.append(el('span', '', t.assignee.agent))
     if (meta.childElementCount) main.append(meta)
-    if (errs[t.id]) main.append(el('div', 'err', errs[t.id]))
-    if (t.assignee) { main.setAttribute('aria-label', 'Open ' + t.assignee.agent + "'s chat: " + t.title); main.onclick = () => go('#/a/' + encodeURIComponent(t.assignee.agentId)) }
+    if (errs[t.id]) main.append(el('span', 'err', errs[t.id]))
+    if (t.assignee) { main.setAttribute('aria-label', 'Open ' + t.assignee.agent + "'s chat: " + t.title); main.onclick = () => go(agentHash(t.assignee.agentId)) }
     row.append(check, main)
     return row
   }
 
-  // ── Chat page ──────────────────────────────────────────────────────────
+  // ── Chat ───────────────────────────────────────────────────────────────
   async function send() {
     const id = view.id, text = ui.box.value.trim()
     if (!text || sending) return
@@ -378,7 +457,6 @@
     drawComposer()
     if (!err) void tick()
   }
-  // Tool permission asks: Allow / Deny each.
   let permKey = ''
   function drawPerms(a) {
     const list = replies && a && a.permissions ? a.permissions : []
@@ -386,25 +464,7 @@
     ui.perms.hidden = !list.length
     if (key === permKey) return
     permKey = key
-    ui.perms.replaceChildren(...list.map(p => {
-      const c = el('div', 'perm')
-      c.setAttribute('role', 'group'); c.setAttribute('aria-label', 'Permission: ' + p.tool)
-      c.append(el('div', 'name', 'Allow ' + p.tool + '?'))
-      if (p.hint) c.append(el('pre', '', p.hint))
-      const row = el('div', 'btns'), yes = el('button', 'primary', 'Allow'), no = el('button', '', 'Deny')
-      const act = async allow => {
-        yes.disabled = no.disabled = true
-        const err = await post('/api/permit', { agentId: a.agentId, requestId: p.requestId, allow })
-        if (err === null || !ui) return
-        ui.problem = err
-        if (!err) { const now = agents.find(v => v.agentId === a.agentId); if (now) now.permissions = (now.permissions || []).filter(x => x.requestId !== p.requestId) }
-        else { yes.disabled = no.disabled = false }
-        drawComposer(); void tick()
-      }
-      yes.onclick = () => act(true); no.onclick = () => act(false)
-      row.append(yes, no); c.append(row)
-      return c
-    }))
+    ui.perms.replaceChildren(...list.map(p => permCard(a, p, false)))
   }
   // Built once per question, so typing and picks survive the refreshes.
   let askKey = ''
@@ -419,7 +479,8 @@
     const id = a.agentId
     const picks = q.questions.map(() => new Set())
     const inputs = []
-    const btn = el('button', 'primary', 'Answer'); btn.type = 'submit'
+    const btn = el('button', 'btn pri wide', 'Answer'); btn.type = 'submit'
+    ui.ask.append(who('needs', a.agent, 'asks'))
     q.questions.forEach((x, i) => {
       const f = el('fieldset')
       f.append(el('legend', '', x.question))
@@ -464,10 +525,12 @@
   function drawComposer() {
     const a = view.kind === 'chat' ? agents.find(x => x.agentId === view.id) : null
     drawPerms(a); drawAsk(a)
+    ui.sheet.hidden = ui.perms.hidden && ui.ask.hidden
     ui.form.hidden = !(replies && a)
-    ui.box.placeholder = a && a.state === 'off' ? 'Message (starts the chat)' : 'Message'
+    ui.box.placeholder = a ? (a.state === 'off' ? 'Message ' + a.agent + ' (starts the chat)' : 'Message ' + a.agent) : 'Message'
     ui.btn.disabled = !!sending
-    ui.btn.textContent = sending || (a && a.state === 'off' ? 'Start' : 'Send')
+    ui.btnLabel.textContent = sending || (a && a.state === 'off' ? 'Start' : 'Send')
+    ui.btn.setAttribute('aria-label', ui.btnLabel.textContent)
     const waiting = a && (a.question || (a.permissions && a.permissions.length))
     const note = ui.problem || (a && !replies ? (waiting ? WHY.replies_off : 'Read only. Turn on control in Hive settings to message.') : '')
     ui.note.textContent = note
@@ -498,7 +561,7 @@
       if (my !== seq || !ui) return
       agents = a.agents; approvals = a.approvals; replies = a.replies; machine = a.machine || machine; todos = t.todos
       ui.stale.hidden = true
-      ui.status.textContent = 'Live'; ui.status.className = 'status live'
+      ui.status.textContent = 'Live'; ui.live.className = 'live on'
       draw()
       if (c === null) return go('#/')
       if (c && !c.same) drawChat(c)
@@ -506,13 +569,13 @@
       if (my !== seq || !ui) return
       if (e.code === 401) return showPair()
       ui.stale.hidden = false
-      ui.status.textContent = 'Offline'; ui.status.className = 'status down'
+      ui.status.textContent = 'Offline'; ui.live.className = 'live down'
     }
     if (my === seq && ui && !document.hidden) timer = setTimeout(tick, 2500)
   }
 
   function start() { build(); route() }
-  window.addEventListener('hashchange', () => { if (!/^#pair=/.test(location.hash)) route() })
+  window.addEventListener('hashchange', () => { if (/^#pair=/.test(location.hash)) return; moved = true; route() })
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ui) void tick(); else clearTimeout(timer) })
 
   const code = /^#pair=(\d{8})$/.exec(location.hash)
