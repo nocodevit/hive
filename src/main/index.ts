@@ -921,9 +921,12 @@ function remoteButlerRow() {
   try {
     const log = getChatSessionInfo(REMOTE_BUTLER_CHAT)?.logPath || latestChatLogPath(join(DATA_DIR, 'chat-logs'), 'butler')
     if (log && existsSync(log)) {
-      updatedAt = statSync(log).mtimeMs
-      const t = lastTurn(readLogTailLines(log))
-      task = (t.task ?? '').slice(0, 300); reply = (t.reply ?? '').slice(0, 300)
+      const st = statSync(log)
+      updatedAt = st.mtimeMs
+      const key = `${log}:${st.size}:${st.mtimeMs}`
+      let hit = lastTurnCache.get('butler')
+      if (hit?.key !== key) { hit = { key, turn: lastTurn(readLogTailLines(log)) }; lastTurnCache.set('butler', hit) }
+      task = (hit.turn.task ?? '').slice(0, 300); reply = (hit.turn.reply ?? '').slice(0, 300)
     }
   } catch { /* unreadable */ }
   const working = live && getChatSessionInfo(REMOTE_BUTLER_CHAT)?.activity === 'working'

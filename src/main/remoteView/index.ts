@@ -55,7 +55,8 @@ export function createRemoteView(deps: { dataDir: string; source: ViewSource; on
     }
     if (!deps.tailscale) return
     const r = await serveOn(REMOTE_VIEW_PORT)
-    if ('error' in r) { host = ''; error = SERVE_ERROR_TEXT[r.error] } else host = r.host
+    // A failed re-check keeps the address that worked: a hiccup must not lock paired devices out.
+    if ('error' in r) error = SERVE_ERROR_TEXT[r.error]; else host = r.host
   }
   async function down(): Promise<void> {
     pairing.cancel()

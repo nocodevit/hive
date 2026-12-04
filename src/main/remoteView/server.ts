@@ -154,6 +154,7 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 export function createViewHandler(deps: HandlerDeps) {
   // A phone that lost the answer may send the same message again: it goes in once.
   const sent: string[] = []
+  const inFlight = new Set<string>()
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const send = (status: number, type: string, body: string | Buffer, extra: Record<string, string> = {}) => {
       res.writeHead(status, {
@@ -217,10 +218,11 @@ export function createViewHandler(deps: HandlerDeps) {
           if (!text || !id || id.length > 64 || typeof body?.agentId !== 'string') return json(400, { ok: false, error: 'bad_request' })
           if (text.length > MAX_SEND) return json(413, { ok: false, error: 'too_large' })
           if (sent.includes(id)) return json(200, { ok: true })
-          // Held while a chat starts, so a retry meanwhile does not send twice.
-          sent.push(id); if (sent.length > 200) sent.shift()
-          const r = await deps.source.send(body.agentId, text).catch(() => ({ ok: false, error: 'no_session' }))
-          if (!r.ok && sent.includes(id)) sent.splice(sent.indexOf(id), 1)
+          // A retry while the first try is still starting the chat waits for nothing and says so.
+          if (inFlight.has(id)) return json(409, { ok: false, error: 'in_progress' })
+          inFlight.add(id)
+          const r = await deps.source.send(body.agentId, text).catch(() => ({ ok: false, error: 'no_session' })).finally(() => inFlight.delete(id))
+          if (r.ok) { sent.push(id); if (sent.length > 200) sent.shift() }
           return json(r.ok ? 200 : 409, r)
         }
         const r = deps.pairing.redeem(String(body?.code ?? ''), String(req.headers['user-agent'] || ''))

@@ -27,7 +27,7 @@ export function rootProxy(config: any, host: string): string | undefined {
   return root ? String(root.Proxy ?? 'other') : undefined
 }
 
-/** Port 443 serves nothing but this page, under any name. */
+/** Port 443 serves nothing but this page, under any name. `cfg` is tailscale's untyped JSON. */
 function onlyOurs(cfg: any, target: string): boolean {
   const tcp = cfg?.TCP?.['443']
   if (!tcp || tcp.HTTPS !== true || tcp.TCPForward) return false

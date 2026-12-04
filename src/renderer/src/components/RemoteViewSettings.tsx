@@ -13,7 +13,8 @@ export function RemoteViewSettings() {
     if (!editing) return
     const e = editing
     setEditing(null)
-    if (e.name.trim()) setState(await window.api.remoteView.rename(e.id, e.name))
+    // On failure the list keeps the old name, which is what the owner sees.
+    if (e.name.trim()) setState(await window.api.remoteView.rename(e.id, e.name).catch(() => state))
   }
 
   useEffect(() => {

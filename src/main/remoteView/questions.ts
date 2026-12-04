@@ -24,6 +24,7 @@ export function permissionHint(tool: string, input: Record<string, any>): string
   return clip(String(h || ''), 600)
 }
 
+// Events are claude's stream-json, untyped: every field is checked before use.
 export function createQuestionWatch() {
   const questions = new Map<string, OpenQuestion>()
   const perms = new Map<string, OpenPermission[]>()

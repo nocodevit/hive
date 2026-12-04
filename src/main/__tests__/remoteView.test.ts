@@ -108,6 +108,22 @@ describe('http', () => {
     expect((await post({ origin, cookie })).status).toBe(200)
     expect(send.mock.calls).toEqual([['a1', '你好'], ['a1', '你好']])
   })
+  it('a retry while a chat is still starting is not counted as sent', async () => {
+    const origin = `http://127.0.0.1:${port}`
+    const cookie = (await pair()).headers['set-cookie'][0].split(';')[0]
+    replies = true
+    let finish!: (r: { ok: boolean; error?: string }) => void
+    send.mockImplementationOnce(() => new Promise(r => { finish = r }))
+    const body = JSON.stringify({ agentId: 'a1', text: 'hi', id: 'slow' })
+    const go = () => call('/api/send', { method: 'POST', headers: { origin, cookie }, body })
+    const first = go()
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    expect(JSON.parse((await go()).text).error).toBe('in_progress')
+    finish({ ok: false, error: 'no_session' })
+    expect((await first).status).toBe(409)
+    expect((await go()).status).toBe(200)
+    expect(send).toHaveBeenCalledTimes(2)
+  })
   it('answers a question only when paired and allowed', async () => {
     const origin = `http://127.0.0.1:${port}`
     const post = (headers: Record<string, string>, b: unknown = { agentId: 'a1', requestId: 'r1', answers: ['Red'] }) => call('/api/answer', { method: 'POST', headers, body: JSON.stringify(b) })
