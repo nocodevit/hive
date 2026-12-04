@@ -7,6 +7,18 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.45.0] — 2026-12-04
+
+##### 📱 Remote View
+- **Control everything from your phone or another Mac.** With "Let paired devices control agents" on (Settings › Remote View, off by default) you can allow or deny an agent's permission request, approve or reject Butler's Approve cards, and add or tick off todos.
+- **Start a chat that is off.** Send it a message and Hive opens the chat first.
+- **Butler is in the list.** It sits at the top; message it, answer it, allow its tools.
+- **A real web app.** The top bar says which Mac you are controlling. A left menu (a drawer on a phone) has Overview, Approve, Todos, Butler and your agents. Back and bookmarks work, and text you have not sent survives a refresh.
+- **Renamed your Mac in Tailscale?** Hive moves the page to the new address by itself within a minute.
+- **Name your devices.** Rename a paired phone or Mac in Settings › Remote View.
+
+---
+
 ## [2.44.0] — 2026-12-04
 
 ##### 📱 Remote View
