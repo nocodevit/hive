@@ -7,6 +7,17 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.43.0] — 2026-12-04
+
+##### 📱 Remote View
+- **See your agents from your phone or another Mac.** Turn on Settings › Remote View and pair a device with the QR code or the 8-digit code. Then open the address shown to see who needs you, who is working, each agent's last task and reply, and its chat, updating by itself.
+- **Read only and private.** Off by default. It works only inside your own Tailscale network, only on devices you paired, and you can remove a device any time. Needs Tailscale with HTTPS certificates on.
+
+##### ⚙️ Settings
+- The left menu no longer cuts its labels in half in a small window.
+
+---
+
 ## [2.42.14] — 2026-12-01
 
 ##### 🔍 Chat
