@@ -2,40 +2,44 @@
 // opens from a phone or another Mac over Tailscale.
 //   - Its own listener on 127.0.0.1, so the status server's routes are never
 //     reachable from outside. `tailscale serve` puts HTTPS in front of it.
-//   - GET only, except /api/pair. Nothing here can type into a chat.
+//   - GET only, except /api/pair and /api/send. Sending types into a chat that is
+//     already running, and only while the owner allows replies (off by default).
 //   - Each device pairs once with a short-lived code shown in Hive and gets an
 //     HttpOnly cookie; only the cookie's hash is stored, and it can be revoked.
-// Settings: <data>/remote-view.json { enabled, devices }
+// Settings: <data>/remote-view.json { enabled, replies, devices }
 
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 
 export interface RemoteDevice { id: string; name: string; hash: string; pairedAt: number; lastSeen: number }
-export interface RemoteViewSettings { enabled: boolean; devices: RemoteDevice[] }
+export interface RemoteViewSettings { enabled: boolean; replies: boolean; devices: RemoteDevice[] }
 export interface ViewAgent {
   agentId: string; agent: string; project: string; role: string
   state: 'needs' | 'working' | 'idle' | 'off'
+  /** A question or permission card is open: it is answered on the Mac, not by a message. */
+  blocked: boolean
   task: string; reply: string; ask: string; updatedAt: number
 }
 export interface ViewChat { agent: string; version: string; items: { role: string; text: string }[] }
-export interface ViewSource { agents(): ViewAgent[]; chat(agentId: string): ViewChat | null }
+export interface ViewSource { agents(): ViewAgent[]; chat(agentId: string): ViewChat | null; approvals(): string[]; send(agentId: string, text: string): { ok: boolean; error?: string } }
 
 export const COOKIE = 'hive_view'
 export const CODE_TTL_MS = 5 * 60_000
 const MAX_TRIES = 5
-const MAX_BODY = 2000
+export const MAX_SEND = 8000
+const MAX_BODY = 40_000
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
 export function readViewSettings(file: string): RemoteViewSettings {
-  if (!existsSync(file)) return { enabled: false, devices: [] }
+  if (!existsSync(file)) return { enabled: false, replies: false, devices: [] }
   try {
     const j = JSON.parse(readFileSync(file, 'utf-8'))
     const devices = (Array.isArray(j.devices) ? j.devices : []).filter((d: any) => d && typeof d.id === 'string' && typeof d.hash === 'string')
-    return { enabled: j.enabled === true, devices }
-  } catch { return { enabled: false, devices: [] } }
+    return { enabled: j.enabled === true, replies: j.replies === true, devices }
+  } catch { return { enabled: false, replies: false, devices: [] } }
 }
 
 export function writeViewSettings(file: string, s: RemoteViewSettings): void {
@@ -105,6 +109,8 @@ export interface HandlerDeps {
   hosts(): string[]
   pairing: Pairing
   source: ViewSource
+  /** The owner's switch, read on every call. */
+  replies(): boolean
   files: Record<string, { type: string; body: string | Buffer }>
   onPaired?(): void
 }
@@ -112,6 +118,8 @@ export interface HandlerDeps {
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 export function createViewHandler(deps: HandlerDeps) {
+  // A phone that lost the answer may send the same message again: it goes in once.
+  const sent: string[] = []
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const send = (status: number, type: string, body: string | Buffer, extra: Record<string, string> = {}) => {
       res.writeHead(status, {
@@ -127,16 +135,31 @@ export function createViewHandler(deps: HandlerDeps) {
       const url = new URL(req.url || '/', 'http://view.local')
       const path = url.pathname
 
-      if (path === '/api/pair') {
+      if (path === '/api/pair' || path === '/api/send') {
         if (req.method !== 'POST') return json(405, { ok: false, error: 'method' })
         // Only this page may post: browsers always send Origin on a POST.
         const origin = req.headers.origin || ''
         if (origin !== `https://${host}` && origin !== `http://${host}`) return json(403, { ok: false, error: 'bad_origin' })
-        let body = ''
-        for await (const chunk of req) { body += chunk; if (body.length > MAX_BODY) return json(413, { ok: false, error: 'too_large' }) }
-        let code = ''
-        try { code = String(JSON.parse(body)?.code ?? '') } catch { return json(400, { ok: false, error: 'bad_json' }) }
-        const r = deps.pairing.redeem(code, String(req.headers['user-agent'] || ''))
+        if (path === '/api/send') {
+          if (!deps.pairing.check(cookieToken(req.headers.cookie))) return json(401, { ok: false, error: 'not_paired' })
+          if (!deps.replies()) return json(403, { ok: false, error: 'replies_off' })
+        }
+        let raw = ''
+        req.setEncoding('utf8')
+        for await (const chunk of req) { raw += chunk; if (raw.length > MAX_BODY) return json(413, { ok: false, error: 'too_large' }) }
+        let body: any
+        try { body = JSON.parse(raw) } catch { return json(400, { ok: false, error: 'bad_json' }) }
+        if (path === '/api/send') {
+          const text = typeof body?.text === 'string' ? body.text.trim() : ''
+          const id = typeof body?.id === 'string' ? body.id : ''
+          if (!text || !id || id.length > 64 || typeof body?.agentId !== 'string') return json(400, { ok: false, error: 'bad_request' })
+          if (text.length > MAX_SEND) return json(413, { ok: false, error: 'too_large' })
+          if (sent.includes(id)) return json(200, { ok: true })
+          const r = deps.source.send(body.agentId, text)
+          if (r.ok) { sent.push(id); if (sent.length > 200) sent.shift() }
+          return json(r.ok ? 200 : 409, r)
+        }
+        const r = deps.pairing.redeem(String(body?.code ?? ''), String(req.headers['user-agent'] || ''))
         if (!r.ok) return json(401, r)
         deps.onPaired?.()
         const secure = origin.startsWith('https:') ? '; Secure' : ''
@@ -146,7 +169,7 @@ export function createViewHandler(deps: HandlerDeps) {
       if (req.method !== 'GET') return json(405, { ok: false, error: 'method' })
       if (path.startsWith('/api/')) {
         if (!deps.pairing.check(cookieToken(req.headers.cookie))) return json(401, { ok: false, error: 'not_paired' })
-        if (path === '/api/agents') return json(200, { ok: true, agents: deps.source.agents() })
+        if (path === '/api/agents') return json(200, { ok: true, agents: deps.source.agents(), approvals: deps.source.approvals(), replies: deps.replies() })
         if (path === '/api/chat') {
           const chat = deps.source.chat(url.searchParams.get('agentId') || '')
           if (!chat) return json(404, { ok: false, error: 'no_such_agent' })

@@ -918,9 +918,19 @@ const remoteView = createRemoteView({
         return {
           agentId: r.agentId, agent: r.agent, project: r.project, role: r.role, updatedAt: r.updatedAt,
           state: !r.chatLive ? 'off' as const : w ? 'needs' as const : r.activity === 'working' ? 'working' as const : 'idle' as const,
-          task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' ? w.text.slice(0, 300) : ''
+          blocked: !!w && w.state !== 'waiting', task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' ? w.text.slice(0, 300) : ''
         }
       })
+    },
+    approvals: () => approvals.pending().map(a => a.title),
+    send: (agentId, text) => {
+      const row = butlerRows().find(r => r.agentId === agentId)
+      if (!row) return { ok: false, error: 'no_such_agent' }
+      // Never auto-starts a chat, and never types under an open question or permission card.
+      if (!row.chatLive) return { ok: false, error: 'no_session' }
+      if (agentWatch.pending([agentId]).some(w => w.agentId === agentId && w.state !== 'waiting')) return { ok: false, error: 'blocked' }
+      const r = sendExternalUserMessage(`chat-${agentId}`, text)
+      return r.ok ? { ok: true } : { ok: false, error: 'no_session' }
     },
     chat: agentId => {
       const row = butlerRows().find(r => r.agentId === agentId)
@@ -935,6 +945,7 @@ const remoteView = createRemoteView({
 app.whenReady().then(() => { remoteView.start(); setInterval(() => remoteView.retry(), 60_000).unref() })
 ipcMain.handle('remoteView:state', () => remoteView.state())
 ipcMain.handle('remoteView:setEnabled', (_e, on: unknown) => remoteView.setEnabled(on === true))
+ipcMain.handle('remoteView:setReplies', (_e, on: unknown) => remoteView.setReplies(on === true))
 ipcMain.handle('remoteView:newCode', () => remoteView.newCode())
 ipcMain.handle('remoteView:revoke', (_e, id: unknown) => remoteView.revoke(String(id)))
 // Discuss with an agent instead of Butler: start its chat when it is off (as a click on it would),

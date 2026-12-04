@@ -3,7 +3,7 @@
   const root = document.getElementById('app')
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
   const GROUPS = [['needs', 'Needs you'], ['working', 'Working'], ['idle', 'Idle'], ['off', 'Off']]
-  let agents = [], selected = '', version = '', timer = 0, listKey = '', seq = 0, ui = null
+  let agents = [], approvals = [], replies = false, drafts = {}, sending = false, selected = '', version = '', timer = 0, listKey = '', seq = 0, ui = null
 
   const get = async path => {
     const r = await fetch(path, { credentials: 'same-origin', signal: AbortSignal.timeout(10000) })
@@ -56,19 +56,63 @@
     const head = el('div', 'head'), back = el('button', 'back', '‹'), title = el('div', 'name'), msgs = el('div', 'msgs')
     back.setAttribute('aria-label', 'Back to agents'); back.onclick = () => { if (history.state?.agent) history.back(); else open('') }
     head.append(back, title); head.hidden = true
-    chat.append(head, msgs); cols.append(list, chat)
+    const form = el('form', 'composer'), box = el('textarea'), btn = el('button', '', 'Send'), note = el('div', 'note')
+    box.rows = 1; box.maxLength = 8000; box.placeholder = 'Message'; box.setAttribute('aria-label', 'Message'); btn.type = 'submit'; note.setAttribute('role', 'status')
+    const grow = () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 160) + 'px' }
+    box.oninput = () => { drafts[selected] = { text: box.value, id: '' }; grow() }
+    box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); form.requestSubmit() } }
+    form.onsubmit = e => { e.preventDefault(); void send() }
+    form.append(box, btn); form.hidden = true; note.hidden = true
+    chat.append(head, msgs, note, form); cols.append(list, chat)
     root.replaceChildren(stale, cols)
-    ui = { stale, cols, list, head, title, msgs }
+    ui = { stale, cols, list, head, title, msgs, form, box, btn, note, grow, problem: '' }
     listKey = ''
   }
 
+  const WHY = { replies_off: 'Replies are off in Hive settings.', no_session: 'This chat is not running. Start it on your Mac.', blocked: 'Answer this on your Mac.', no_such_agent: 'This agent is gone.' }
+  async function send() {
+    const id = selected, text = ui.box.value.trim()
+    if (!text || sending) return
+    const d = drafts[id] = { text: ui.box.value, id: drafts[id]?.id || Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('') }
+    sending = true; ui.problem = ''; drawComposer()
+    let err = 'Not sent. Try again.'
+    try {
+      const r = await fetch('/api/send', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: id, text, id: d.id }), signal: AbortSignal.timeout(10000) })
+      const j = await r.json()
+      if (r.status === 401) { sending = false; return showPair() }
+      err = r.ok ? '' : WHY[j.error] || err
+    } catch { /* shown below */ }
+    sending = false
+    if (!err && drafts[id] === d) delete drafts[id]
+    if (!ui) return
+    if (selected === id) { if (!err && !drafts[id]) { ui.box.value = ''; ui.grow() } ui.problem = err }
+    drawComposer()
+    if (!err) void tick()
+  }
+  function drawComposer() {
+    const a = agents.find(x => x.agentId === selected)
+    const can = replies && a && a.state !== 'off' && !a.blocked
+    ui.form.hidden = !can
+    ui.btn.disabled = sending
+    ui.btn.textContent = sending ? 'Sending…' : 'Send'
+    const note = ui.problem || (!a ? '' : a.blocked ? WHY.blocked : replies && a.state === 'off' ? WHY.no_session : '')
+    ui.note.textContent = note
+    ui.note.hidden = !note
+  }
+
   function drawList() {
-    const key = JSON.stringify([agents, selected, Math.floor(Date.now() / 60000)])
+    const key = JSON.stringify([agents, approvals, selected, Math.floor(Date.now() / 60000)])
     if (key === listKey) return
     listKey = key
     const keep = ui.list.scrollTop
     const focused = document.activeElement?.dataset?.id
     const out = [el('h1', '', 'Hive')]
+    if (approvals.length) {
+      const c = el('div', 'row approve')
+      c.append(el('div', 'name', 'Approve on your Mac · ' + approvals.length))
+      for (const t of approvals.slice(0, 3)) c.append(el('div', 'line', t))
+      out.push(c)
+    }
     for (const [state, label] of GROUPS) {
       const rows = agents.filter(a => a.state === state).sort((a, b) => b.updatedAt - a.updatedAt)
       if (!rows.length) continue
@@ -94,12 +138,13 @@
   }
 
   function open(id) {
-    selected = id; version = ''
+    selected = id; version = ''; ui.problem = ''
+    ui.box.value = drafts[id]?.text || ''
     ui.cols.classList.toggle('open', !!id)
     ui.head.hidden = !id
     ui.title.textContent = agents.find(a => a.agentId === id)?.agent || ''
     ui.msgs.replaceChildren(el('div', 'empty', id ? 'Loading…' : 'Pick an agent.'))
-    drawList()
+    drawList(); drawComposer(); ui.grow()
     void tick()
   }
 
@@ -124,9 +169,9 @@
         id ? get('/api/chat?agentId=' + encodeURIComponent(id) + '&v=' + encodeURIComponent(version)).catch(e => { if (e.code === 404) return null; throw e }) : undefined
       ])
       if (my !== seq || !ui) return
-      agents = a.agents
+      agents = a.agents; approvals = a.approvals; replies = a.replies
       ui.stale.hidden = true
-      drawList()
+      drawList(); drawComposer()
       if (c === null) return open('')
       if (c && !c.same) drawChat(c)
     } catch (e) {

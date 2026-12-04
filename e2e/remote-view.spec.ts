@@ -75,6 +75,48 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.getByRole('button', { name: 'Back to agents' }).click()
   await expect(alice).toBeVisible()
 
+  // Replies: off by default, then on; a chat that is not running is never started.
+  const post = () => phone.evaluate(async () => {
+    const r = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: 'a1', text: 'hi', id: 'e2e-1' }) })
+    return { status: r.status, error: (await r.json()).error }
+  })
+  expect(await post()).toEqual({ status: 403, error: 'replies_off' })
+  await hive.getByRole('switch', { name: 'Let paired devices send messages to agents' }).click()
+  await expect.poll(post).toEqual({ status: 409, error: 'no_session' })
+  await alice.click()
+  await expect(phone.getByText('This chat is not running. Start it on your Mac.')).toBeVisible()
+  await expect(phone.getByLabel('Message')).toBeHidden()
+
+  // The message box, with the list answer changed to a running agent.
+  let blocked = false
+  await phone.route('**/api/agents', async route => {
+    const res = await route.fetch(); const j = await res.json()
+    j.agents[0].state = blocked ? 'needs' : 'idle'; j.agents[0].blocked = blocked; j.approvals = ['Send the weekly report']
+    await route.fulfill({ response: res, json: j })
+  })
+  const bodies: any[] = []
+  let fail = true
+  await phone.route('**/api/send', async route => {
+    bodies.push(route.request().postDataJSON())
+    if (fail) { fail = false; await route.abort() } else await route.fulfill({ json: { ok: true } })
+  })
+  const box = phone.getByLabel('Message')
+  await box.fill('Please add a test')
+  await phone.getByRole('button', { name: 'Send' }).click()
+  await expect(phone.getByText('Not sent. Try again.')).toBeVisible()
+  await expect(box).toHaveValue('Please add a test')
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'reply.png') })
+  await phone.getByRole('button', { name: 'Send' }).click()
+  await expect(box).toHaveValue('')
+  expect(bodies).toHaveLength(2)
+  expect(bodies[0].id).toBe(bodies[1].id)
+  blocked = true
+  await expect(phone.getByText('Answer this on your Mac.')).toBeVisible({ timeout: 10000 })
+  await expect(box).toBeHidden()
+  await phone.getByRole('button', { name: 'Back to agents' }).click()
+  await expect(phone.getByText('Send the weekly report')).toBeVisible()
+  await phone.unroute('**/api/agents')
+
   await hive.getByRole('button', { name: /^Remove / }).click()
   await expect(phone.getByText('Pair with Hive')).toBeVisible({ timeout: 10000 })
   await sw.click()

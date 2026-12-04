@@ -20,6 +20,7 @@ const FILES = {
 
 export interface RemoteViewState {
   enabled: boolean
+  replies: boolean
   url: string
   error: string
   devices: { id: string; name: string; pairedAt: number; lastSeen: number }[]
@@ -36,10 +37,11 @@ export function createRemoteView(deps: { dataDir: string; source: ViewSource; on
   const state = (): RemoteViewState => {
     const s = readViewSettings(file)
     const url = !server ? '' : deps.tailscale ? (host ? `https://${host}` : '') : `http://${local}`
-    return { enabled: s.enabled, url, error, devices: s.devices.map(({ id, name, pairedAt, lastSeen }) => ({ id, name, pairedAt, lastSeen })) }
+    return { enabled: s.enabled, replies: s.replies, url, error, devices: s.devices.map(({ id, name, pairedAt, lastSeen }) => ({ id, name, pairedAt, lastSeen })) }
   }
   const handler = createViewHandler({
     hosts: () => (deps.tailscale ? (host ? [host] : []) : [local]),
+    replies: () => readViewSettings(file).replies,
     pairing, source: deps.source, files: FILES, onPaired: () => deps.onChange()
   })
 
@@ -77,6 +79,7 @@ export function createRemoteView(deps: { dataDir: string; source: ViewSource; on
       await run(on ? up : down)
       return state()
     },
+    setReplies(on: boolean) { writeViewSettings(file, { ...readViewSettings(file), replies: on }); deps.onChange(); return state() },
     newCode: () => pairing.newCode(),
     revoke(id: string) { pairing.revoke(id); deps.onChange(); return state() }
   }

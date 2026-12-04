@@ -3,7 +3,7 @@ import qrcode from 'qrcode-generator'
 
 type State = Awaited<ReturnType<typeof window.api.remoteView.state>>
 
-/** Settings → Remote View: read-only page for the owner's phone or other Mac, over Tailscale (main/remoteView). */
+/** Settings → Remote View: page for the owner's phone or other Mac, over Tailscale (main/remoteView). */
 export function RemoteViewSettings() {
   const [state, setState] = useState<State | null>(null)
   const [busy, setBusy] = useState(false)
@@ -61,6 +61,18 @@ export function RemoteViewSettings() {
         {enabled && url && (
           <div className="mt-2 flex flex-col gap-2">
             <code className="select-text text-text-primary">{url}</code>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-text-primary">Let paired devices send messages to agents</span>
+              <button
+                role="switch"
+                aria-checked={state!.replies}
+                aria-label="Let paired devices send messages to agents"
+                onClick={async () => setState(await window.api.remoteView.setReplies(!state!.replies))}
+                className={`w-9 h-5 shrink-0 rounded-full cursor-pointer transition-colors relative ${state!.replies ? 'bg-accent' : 'bg-bg-hover'}`}
+              >
+                <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${state!.replies ? 'left-[18px]' : 'left-0.5'}`} />
+              </button>
+            </div>
             {code ? (
               <div className="flex items-center gap-4">
                 <img src={qr} alt="Pairing QR code" className="rounded-lg" />
@@ -80,7 +92,7 @@ export function RemoteViewSettings() {
             ))}
           </div>
         )}
-        <p className="mt-1.5 text-[12px] text-text-muted">Read only. Only devices on your Tailscale network that you paired.</p>
+        <p className="mt-1.5 text-[12px] text-text-muted">{state?.replies ? 'Paired devices can send messages.' : 'Read only.'} Only devices on your Tailscale network that you paired.</p>
       </div>
     </div>
   )

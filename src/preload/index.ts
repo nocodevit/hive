@@ -418,6 +418,7 @@ const api = {
   remoteView: {
     state: () => ipcRenderer.invoke('remoteView:state') as Promise<RemoteViewState>,
     setEnabled: (on: boolean) => ipcRenderer.invoke('remoteView:setEnabled', on) as Promise<RemoteViewState>,
+    setReplies: (on: boolean) => ipcRenderer.invoke('remoteView:setReplies', on) as Promise<RemoteViewState>,
     newCode: () => ipcRenderer.invoke('remoteView:newCode') as Promise<{ code: string; expires: number }>,
     revoke: (id: string) => ipcRenderer.invoke('remoteView:revoke', id) as Promise<RemoteViewState>,
     onChange: (cb: (v: RemoteViewState) => void) => {

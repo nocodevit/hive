@@ -45,11 +45,13 @@ describe('http', () => {
   let server: Server, port = 0
   const pairing = () => createPairing(file)
   let p: ReturnType<typeof createPairing>
+  let replies = false
+  const send = vi.fn((_id: string, _t: string): { ok: boolean; error?: string } => ({ ok: true }))
   beforeEach(async () => {
-    p = pairing()
+    replies = false; send.mockClear(); p = pairing()
     const h = createViewHandler({
-      hosts: () => [`127.0.0.1:${port}`], pairing: p, files: { '/': { type: 'text/html', body: 'page' } },
-      source: { agents: () => [], chat: id => (id === 'a1' ? { agent: 'Bob', version: 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
+      hosts: () => [`127.0.0.1:${port}`], replies: () => replies, pairing: p, files: { '/': { type: 'text/html', body: 'page' } },
+      source: { agents: () => [], approvals: () => [], send, chat: id => (id === 'a1' ? { agent: 'Bob', version: 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
     })
     server = createServer((q, s) => void h(q, s))
     await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()))
@@ -70,6 +72,25 @@ describe('http', () => {
     expect((await call('/')).text).toBe('page')
     expect((await call('/api/agents')).status).toBe(401)
     expect((await call('/api/chat?agentId=a1')).status).toBe(401)
+  })
+  it('sends only when paired, allowed and from this page; a repeat goes in once', async () => {
+    const origin = `http://127.0.0.1:${port}`
+    const body = JSON.stringify({ agentId: 'a1', text: ' 你好 ', id: 'm1' })
+    const post = (headers: Record<string, string>, b = body) => call('/api/send', { method: 'POST', headers, body: b })
+    expect((await post({ origin })).status).toBe(401)
+    const cookie = (await pair()).headers['set-cookie'][0].split(';')[0]
+    expect(JSON.parse((await post({ origin, cookie })).text).error).toBe('replies_off')
+    replies = true
+    expect((await post({ cookie })).status).toBe(403)
+    expect((await post({ cookie, origin: 'https://evil.example' })).status).toBe(403)
+    expect((await post({ origin, cookie }, JSON.stringify({ agentId: 'a1', text: ' ', id: 'x' }))).status).toBe(400)
+    expect((await post({ origin, cookie }, JSON.stringify({ agentId: 'a1', text: 'x'.repeat(8001), id: 'x' }))).status).toBe(413)
+    expect(send).not.toHaveBeenCalled()
+    send.mockReturnValueOnce({ ok: false, error: 'no_session' })
+    expect((await post({ origin, cookie })).status).toBe(409)
+    expect((await post({ origin, cookie })).status).toBe(200)
+    expect((await post({ origin, cookie })).status).toBe(200)
+    expect(send.mock.calls).toEqual([['a1', '你好'], ['a1', '你好']])
   })
   it('refuses another host and another origin', async () => {
     expect((await call('/', { headers: { host: 'evil.example' } })).status).toBe(403)
