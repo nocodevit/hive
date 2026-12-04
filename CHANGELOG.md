@@ -10,6 +10,7 @@ back-filled from git history at v1.7.28.
 ## [2.46.1] — 2026-12-04
 
 ##### Remote View
+- **See where each message is.** Under what you send: Sending… → Sent ✓ (Hive has it) → Received ✓✓ (it is in the agent's chat). If it did not go out, it says so, with Retry.
 - **Dismiss, named as on the Mac.** The second button on an Approve card now says Dismiss (Cancel for a task hand-off), not Reject. Nothing is sent; the card just closes.
 - **Undo.** Dismissed by mistake? Tap Undo in the bar that appears.
 - **This week.** The Approve page lists cards closed this week — done, dismissed or failed. Reopen brings a dismissed card back.
