@@ -55,10 +55,19 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.goto(`${BASE}/#pair=${code}`)
 
   const alice = phone.getByRole('button', { name: /Alice/ })
+  await expect(phone.getByRole('button', { name: /Butler/ })).toBeVisible({ timeout: 15000 })
   await expect(alice).toContainText('Fix the login bug')
   await expect(alice).toContainText('Done.')
   await expect(phone.getByRole('button', { name: /Cody/ })).toBeVisible()
   expect(phone.url()).not.toContain('pair')
+  await expect(phone.getByRole('banner')).toContainText('Controlling')
+  // The menu: a drawer on a phone.
+  await phone.getByRole('button', { name: 'Menu' }).click()
+  await phone.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: /Todos/ }).click()
+  await expect(phone.getByRole('heading', { name: 'Todos' })).toBeVisible()
+  await expect(phone.getByRole('navigation', { name: 'Menu' })).toBeHidden()
+  await phone.goBack()
+  await expect(alice).toBeVisible()
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'list.png') })
 
   await alice.click()
@@ -69,29 +78,28 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'chat.png') })
   await phone.setViewportSize({ width: 1280, height: 800 })
-  await expect(phone.getByRole('button', { name: /Cody/ })).toBeVisible()
+  await expect(phone.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: /Cody/ })).toBeVisible()
   if (process.env.RV_SHOTS) { await phone.screenshot({ path: join(process.env.RV_SHOTS, 'mac.png') }); await hive.screenshot({ path: join(process.env.RV_SHOTS, 'settings.png') }) }
   await phone.setViewportSize({ width: 390, height: 844 })
   await phone.getByRole('button', { name: 'Back to agents' }).click()
   await expect(alice).toBeVisible()
 
-  // Replies: off by default, then on; a chat that is not running is never started.
+  // Control: off by default, then on.
   const post = () => phone.evaluate(async () => {
-    const r = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: 'a1', text: 'hi', id: 'e2e-1' }) })
+    const r = await fetch('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: 'nope', text: 'hi', id: 'e2e-1' }) })
     return { status: r.status, error: (await r.json()).error }
   })
   expect(await post()).toEqual({ status: 403, error: 'replies_off' })
-  await hive.getByRole('switch', { name: 'Let paired devices send messages to agents' }).click()
-  await expect.poll(post).toEqual({ status: 409, error: 'no_session' })
+  await hive.getByRole('switch', { name: 'Let paired devices control agents' }).click()
+  await expect.poll(post).toEqual({ status: 409, error: 'no_such_agent' })
   await alice.click()
-  await expect(phone.getByText('This chat is not running. Start it on your Mac.')).toBeVisible()
-  await expect(phone.getByLabel('Message')).toBeHidden()
+  await expect(phone.getByRole('button', { name: 'Start' })).toBeVisible()
 
-  // The message box, with the list answer changed to a running agent.
-  let blocked = false
+  // The message box and an Approve card, with the list answer changed to a running agent.
   await phone.route('**/api/agents', async route => {
     const res = await route.fetch(); const j = await res.json()
-    j.agents[0].state = blocked ? 'needs' : 'idle'; j.agents[0].blocked = blocked; j.approvals = ['Send the weekly report']
+    j.agents.find((a: any) => a.agentId === 'a1').state = 'idle'
+    j.approvals = [{ id: 'ap1', title: 'Send the weekly report', subtitle: 'email reply', draft: 'Hi team, numbers attached.', action: 'Send' }]
     await route.fulfill({ response: res, json: j })
   })
   const bodies: any[] = []
@@ -101,6 +109,7 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
     if (fail) { fail = false; await route.abort() } else await route.fulfill({ json: { ok: true } })
   })
   const box = phone.getByLabel('Message')
+  await expect(phone.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 10000 })
   await box.fill('Please add a test')
   await phone.getByRole('button', { name: 'Send' }).click()
   await expect(phone.getByText('Not sent. Try again.')).toBeVisible()
@@ -110,12 +119,35 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await expect(box).toHaveValue('')
   expect(bodies).toHaveLength(2)
   expect(bodies[0].id).toBe(bodies[1].id)
-  blocked = true
-  await expect(phone.getByText('Allow or deny this on your Mac.')).toBeVisible({ timeout: 10000 })
-  await expect(box).toBeHidden()
+
+  const approved: any[] = []
+  await phone.route('**/api/approve', async route => { approved.push(route.request().postDataJSON()); await route.fulfill({ json: { ok: true } }) })
   await phone.getByRole('button', { name: 'Back to agents' }).click()
   await expect(phone.getByText('Send the weekly report')).toBeVisible()
+  await phone.getByText('Draft', { exact: true }).click()
+  await expect(phone.getByText('Hi team, numbers attached.')).toBeVisible()
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'approve.png') })
+  await phone.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect.poll(() => approved).toEqual([{ id: 'ap1', ok: true }])
   await phone.unroute('**/api/agents')
+  await phone.unroute('**/api/approve')
+
+  // Todos from the phone: add one, tick it done.
+  await phone.getByRole('button', { name: 'Menu' }).click()
+  await phone.getByRole('link', { name: /Todos/ }).click()
+  await phone.getByLabel('New todo').fill('Renew the domain')
+  await phone.getByRole('button', { name: 'Add' }).click()
+  const done = phone.getByRole('checkbox', { name: 'Done: Renew the domain' })
+  await expect(done).toBeVisible({ timeout: 10000 })
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'todos.png') })
+  await done.click()
+  await expect.poll(() => hive.evaluate(async () => (await (window as any).api.todos.list()).find((t: any) => t.title === 'Renew the domain')?.status)).toBe('done')
+
+  // The owner names the device.
+  await hive.getByRole('button', { name: /^Rename / }).click()
+  await hive.getByLabel('Device name').fill('My phone')
+  await hive.getByLabel('Device name').press('Enter')
+  await expect(hive.getByRole('button', { name: 'Remove My phone' })).toBeVisible()
 
   await hive.getByRole('button', { name: /^Remove / }).click()
   await expect(phone.getByText('Pair with Hive')).toBeVisible({ timeout: 10000 })

@@ -39,6 +39,17 @@ describe('pairing', () => {
     expect(p.check(r.token)).toBe(false)
     expect(p.check('')).toBe(false)
   })
+  it('the owner names a device; blank or unknown changes nothing', () => {
+    const p = createPairing(file)
+    p.redeem(p.newCode().code, 'iPhone')
+    const id = readViewSettings(file).devices[0].id
+    expect(p.rename(id, "  Kim's\nphone  ")).toBe(true)
+    expect(readViewSettings(file).devices[0].name).toBe("Kim'sphone")
+    expect(p.rename(id, '   ')).toBe(false)
+    expect(p.rename('nope', 'x')).toBe(false)
+    expect(p.rename(id, 'x'.repeat(80))).toBe(true)
+    expect(readViewSettings(file).devices[0].name).toHaveLength(40)
+  })
   it('reads the cookie', () => expect(cookieToken(`a=1; ${COOKIE}=abc`)).toBe('abc'))
 })
 
@@ -48,12 +59,15 @@ describe('http', () => {
   let p: ReturnType<typeof createPairing>
   let replies = false
   const answer = vi.fn((_a: string, _r: string, _x: unknown): { ok: boolean; error?: string } => ({ ok: true }))
-  const send = vi.fn((_id: string, _t: string): { ok: boolean; error?: string } => ({ ok: true }))
+  const send = vi.fn(async (_id: string, _t: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
+  const permit = vi.fn((_a: string, _r: string, _y: boolean): { ok: boolean; error?: string } => ({ ok: true }))
+  const todo = vi.fn((): { ok: boolean; error?: string } => ({ ok: true }))
+  const approve = vi.fn(async (_id: string, _ok: boolean): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
   beforeEach(async () => {
-    replies = false; send.mockClear(); p = pairing()
+    replies = false; todo.mockClear(); send.mockClear(); permit.mockClear(); approve.mockClear(); p = pairing()
     const h = createViewHandler({
       hosts: () => [`127.0.0.1:${port}`], replies: () => replies, pairing: p, files: { '/': { type: 'text/html', body: 'page' } },
-      source: { agents: () => [], approvals: () => [], send, answer, chat: id => (id === 'a1' ? { agent: 'Bob', version: 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
+      source: { agents: () => [], approvals: () => [], send, answer, permit, approve, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: id => (id === 'a1' ? { agent: 'Bob', version: 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
     })
     server = createServer((q, s) => void h(q, s))
     await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()))
@@ -88,7 +102,7 @@ describe('http', () => {
     expect((await post({ origin, cookie }, JSON.stringify({ agentId: 'a1', text: ' ', id: 'x' }))).status).toBe(400)
     expect((await post({ origin, cookie }, JSON.stringify({ agentId: 'a1', text: 'x'.repeat(8001), id: 'x' }))).status).toBe(413)
     expect(send).not.toHaveBeenCalled()
-    send.mockReturnValueOnce({ ok: false, error: 'no_session' })
+    send.mockResolvedValueOnce({ ok: false, error: 'no_session' })
     expect((await post({ origin, cookie })).status).toBe(409)
     expect((await post({ origin, cookie })).status).toBe(200)
     expect((await post({ origin, cookie })).status).toBe(200)
@@ -106,6 +120,42 @@ describe('http', () => {
     expect(answer).not.toHaveBeenCalled()
     expect((await post({ origin, cookie })).status).toBe(200)
     expect(answer).toHaveBeenCalledWith('a1', 'r1', ['Red'])
+  })
+  it('allows or denies a tool and approves a card only when paired and allowed', async () => {
+    const origin = `http://127.0.0.1:${port}`
+    const go = (path: string, headers: Record<string, string>, b: unknown) => call(path, { method: 'POST', headers, body: JSON.stringify(b) })
+    const perm = { agentId: 'a1', requestId: 'p1', allow: false }, card = { id: 'ap1', ok: true }
+    expect((await go('/api/permit', { origin }, perm)).status).toBe(401)
+    expect((await go('/api/approve', { origin }, card)).status).toBe(401)
+    const cookie = (await pair()).headers['set-cookie'][0].split(';')[0]
+    expect((await go('/api/permit', { origin, cookie }, perm)).status).toBe(403)
+    expect((await go('/api/approve', { origin, cookie }, card)).status).toBe(403)
+    replies = true
+    expect((await go('/api/permit', { cookie }, perm)).status).toBe(403)
+    expect((await go('/api/permit', { origin, cookie }, { agentId: 'a1', requestId: 'p1', allow: 'yes' })).status).toBe(400)
+    expect((await go('/api/approve', { origin, cookie }, { id: 'ap1' })).status).toBe(400)
+    expect(permit).not.toHaveBeenCalled(); expect(approve).not.toHaveBeenCalled()
+    expect((await go('/api/permit', { origin, cookie }, perm)).status).toBe(200)
+    expect(permit).toHaveBeenCalledWith('a1', 'p1', false)
+    approve.mockResolvedValueOnce({ ok: false, error: 'not_pending' })
+    expect((await go('/api/approve', { origin, cookie }, card)).status).toBe(409)
+    expect((await go('/api/approve', { origin, cookie }, card)).status).toBe(200)
+    expect(approve).toHaveBeenCalledWith('ap1', true)
+  })
+  it('todos: read when paired, written only when control is on', async () => {
+    const origin = `http://127.0.0.1:${port}`
+    const go = (headers: Record<string, string>, b: unknown) => call('/api/todo', { method: 'POST', headers, body: JSON.stringify(b) })
+    expect((await call('/api/todos')).status).toBe(401)
+    const cookie = (await pair()).headers['set-cookie'][0].split(';')[0]
+    expect(JSON.parse((await call('/api/todos', { headers: { cookie } })).text).todos[0].title).toBe('Renew')
+    expect((await go({ origin, cookie }, { op: 'add', title: 'x' })).status).toBe(403)
+    replies = true
+    for (const bad of [{ op: 'add', title: ' ' }, { op: 'add', title: 'x'.repeat(201) }, { op: 'status', id: 't1' }, { op: 'drop', id: 't1' }]) expect((await go({ origin, cookie }, bad)).status).toBe(400)
+    expect(todo).not.toHaveBeenCalled()
+    expect((await go({ origin, cookie }, { op: 'add', title: ' Renew the domain ' })).status).toBe(200)
+    expect(todo).toHaveBeenLastCalledWith('Renew the domain', undefined)
+    expect((await go({ origin, cookie }, { op: 'status', id: 't1', done: true })).status).toBe(200)
+    expect(todo).toHaveBeenLastCalledWith('t1', true)
   })
   it('refuses another host and another origin', async () => {
     expect((await call('/', { headers: { host: 'evil.example' } })).status).toBe(403)
@@ -144,6 +194,15 @@ describe('tailscale serve', () => {
     await serveOff(17741, f)
     expect(f.mock.calls.every(c => c[0].includes('status'))).toBe(true)
   })
+  it('follows a renamed machine: moves only its own entry', async () => {
+    const old = (Proxy: string) => ({ TCP: { '443': { HTTPS: true } }, Web: { 'old.tail1.ts.net:443': { Handlers: { '/': { Proxy } } } } })
+    const f = fake(old('http://127.0.0.1:17741'))
+    expect(await serveOn(17741, f)).toEqual({ ok: true, host })
+    expect(f.mock.calls.map(c => c[0].join(' '))).toEqual(['status --json', 'serve status --json', 'serve --https=443 off', 'serve --bg --https=443 http://127.0.0.1:17741'])
+    const g = fake(old('http://127.0.0.1:3000'))
+    expect(await serveOn(17741, g)).toEqual({ ok: false, error: 'port_taken' })
+    expect(g.mock.calls.every(c => c[0].includes('status'))).toBe(true)
+  })
   it('turns off its own', async () => {
     const f = fake(web('http://127.0.0.1:17741'))
     await serveOff(17741, f)
@@ -164,19 +223,29 @@ describe('questions', () => {
   it('opens on the ask and closes when answered, withdrawn or the turn ends', () => {
     const w = createQuestionWatch()
     w.onEvent('c', ask('r1'))
-    expect(w.get('c')?.requestId).toBe('r1')
+    expect(w.question('c')?.requestId).toBe('r1')
     // Other work in the same turn does not close it, nor does an old answer.
     w.onEvent('c', { type: 'stream_event' }); w.onEvent('c', { type: 'user' }); w.closed('c', 'old')
-    expect(w.get('c')).toBeTruthy()
-    w.closed('c', 'r1'); expect(w.get('c')).toBeUndefined()
+    expect(w.question('c')).toBeTruthy()
+    w.closed('c', 'r1'); expect(w.question('c')).toBeUndefined()
     for (const end of [{ type: 'result' }, { type: 'system', subtype: 'init' }, { type: 'control_cancel_request', request_id: 'r2' }]) {
-      w.onEvent('c', ask('r2')); w.onEvent('c', end); expect(w.get('c')).toBeUndefined()
+      w.onEvent('c', ask('r2')); w.onEvent('c', end); expect(w.question('c')).toBeUndefined()
     }
     w.onEvent('c', { type: 'control_request', request_id: 'p', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: {} } })
-    expect(w.get('c')).toBeUndefined()
+    expect(w.question('c')).toBeUndefined()
+  })
+  it('tracks each tool permission ask until answered, withdrawn or the turn ends', () => {
+    const w = createQuestionWatch()
+    const perm = (id: string, command: string) => ({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command } } })
+    w.onEvent('c', perm('p1', 'ls')); w.onEvent('c', perm('p2', 'rm -rf build'))
+    expect(w.permissions('c').map(p => [p.requestId, p.hint])).toEqual([['p1', 'ls'], ['p2', 'rm -rf build']])
+    expect(w.permission('c', 'p2')?.input).toEqual({ command: 'rm -rf build' })
+    w.closed('c', 'p1'); expect(w.permissions('c').map(p => p.requestId)).toEqual(['p2'])
+    w.onEvent('c', { type: 'control_cancel_request', request_id: 'p2' }); expect(w.permissions('c')).toEqual([])
+    w.onEvent('c', perm('p3', 'x')); w.onEvent('c', { type: 'result' }); expect(w.permissions('c')).toEqual([])
   })
   it('builds claude’s answers, all or nothing', () => {
-    const w = createQuestionWatch(); w.onEvent('c', ask('r1')); const q = w.get('c')!
+    const w = createQuestionWatch(); w.onEvent('c', ask('r1')); const q = w.question('c')!
     expect(buildAnswers(q, ['Blue', ['S', 'my own']])).toEqual({ 'Color?': 'Blue', 'Sizes?': ['S', 'my own'] })
     for (const bad of [null, [], ['Blue'], ['', ['S']], ['Blue', []], [['Blue'], ['S']], ['Blue', 'S'], ['x'.repeat(2001), ['S']]]) expect(buildAnswers(q, bad)).toBeNull()
   })

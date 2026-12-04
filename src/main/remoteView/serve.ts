@@ -27,6 +27,17 @@ export function rootProxy(config: any, host: string): string | undefined {
   return root ? String(root.Proxy ?? 'other') : undefined
 }
 
+/** Port 443 serves nothing but this page, under any name. */
+function onlyOurs(cfg: any, target: string): boolean {
+  const tcp = cfg?.TCP?.['443']
+  if (!tcp || tcp.HTTPS !== true || tcp.TCPForward) return false
+  const web = Object.entries(cfg?.Web ?? {}).filter(([k]) => k.endsWith(':443'))
+  return web.length > 0 && web.every(([, v]: [string, any]) => {
+    const h = Object.keys(v?.Handlers ?? {})
+    return h.length === 1 && h[0] === '/' && v.Handlers['/'].Proxy === target
+  })
+}
+
 export async function serveOn(port: number, run: Run = tailscaleRun): Promise<{ ok: true; host: string } | { ok: false; error: ServeError }> {
   const st = await run(['status', '--json'])
   if (st.out === 'missing') return { ok: false, error: 'tailscale_missing' }
@@ -40,7 +51,12 @@ export async function serveOn(port: number, run: Run = tailscaleRun): Promise<{ 
   if (!cfgRun.ok || !cfg) return { ok: false, error: 'serve_failed' }
   const cur = rootProxy(cfg, host)
   if (cur === target) return { ok: true, host }
-  if (cur || cfg.TCP?.['443']) return { ok: false, error: 'port_taken' }
+  if (cur) return { ok: false, error: 'port_taken' }
+  if (cfg.TCP?.['443']) {
+    // The machine was renamed: our own entry is still under the old name. Move it.
+    if (!onlyOurs(cfg, target)) return { ok: false, error: 'port_taken' }
+    await run(['serve', '--https=443', 'off'])
+  }
   const r = await run(['serve', '--bg', '--https=443', target])
   return r.ok ? { ok: true, host } : { ok: false, error: 'serve_failed' }
 }

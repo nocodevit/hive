@@ -5,9 +5,10 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'os'
 import { execSync } from 'child_process'
 
-// A running chat (fake claude): a message and an answer from the phone reach it.
+// A chat that is off (fake claude): the phone starts it with a message, allows or
+// denies a tool and answers a question.
 const PROJECT = join(__dirname, '..')
-const BASE = 'http://127.0.0.1:17863', API = 'http://127.0.0.1:17862'
+const BASE = 'http://127.0.0.1:17863'
 let app: ElectronApplication, hive: Page, browser: Browser, phone: Page, root: string
 const got = () => (existsSync(join(root, 'got')) ? readFileSync(join(root, 'got'), 'utf-8') : '')
 
@@ -26,6 +27,10 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
   let j; try { j = JSON.parse(l) } catch { return }
   if (j.type === 'user') {
     out({ type: 'system', subtype: 'init', session_id: 's1' })
+    out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'rm -rf build' } }] } })
+    out({ type: 'control_request', request_id: 'p1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm -rf build' } } })
+  } else if (j.type === 'control_response' && j.response.request_id === 'p1') {
+    out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'b1', content: 'ok' }] } })
     out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'AskUserQuestion', input }] } })
     out({ type: 'control_request', request_id: 'q1', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input } })
   } else if (j.type === 'control_response' && j.response.request_id === 'q1') {
@@ -53,9 +58,6 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
     await (window as any).api.remoteView.setReplies(true)
     return (await (window as any).api.remoteView.newCode()).code
   })
-  const token = readFileSync(join(data, 'api-token'), 'utf-8').trim()
-  const r = await fetch(API + '/chat/start', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hive-Token': token }, body: JSON.stringify({ agentId: 'a1', mode: 'new' }) })
-  expect(r.status).toBe(200)
   browser = await chromium.launch()
   phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
   await phone.goto(`${BASE}/#pair=${code}`)
@@ -67,15 +69,21 @@ test.afterAll(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-test('message in, question out, answer in', async () => {
+test('start from the phone, allow a tool, question out, answer in', async () => {
   await phone.getByRole('button', { name: /Missy/ }).click()
   await phone.getByLabel('Message').fill('paint the wall')
-  await phone.getByRole('button', { name: 'Send' }).click()
-  await expect.poll(got).toContain('paint the wall')
+  await phone.getByRole('button', { name: 'Start' }).click()
+  await expect.poll(got, { timeout: 60000 }).toContain('paint the wall')
+
+  const perm = phone.getByRole('group', { name: 'Permission: Bash' })
+  await expect(perm.getByText('rm -rf build')).toBeVisible({ timeout: 15000 })
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'permit.png') })
+  await perm.getByRole('button', { name: 'Allow' }).click()
+  await expect.poll(got).toContain('"request_id":"p1","response":{"behavior":"allow","updatedInput":{"command":"rm -rf build"}}')
 
   const ask = phone.getByRole('form', { name: 'Question' })
   await expect(ask.getByText('Which color?')).toBeVisible({ timeout: 15000 })
-  await expect(phone.getByLabel('Message', { exact: true })).toBeHidden()
+  await expect(perm).toBeHidden()
   await ask.getByRole('button', { name: /Blue/ }).click()
   await ask.getByRole('button', { name: 'Answer' }).click()
   await expect(phone.getByText('Answer every question.')).toBeVisible()
@@ -90,12 +98,14 @@ test('message in, question out, answer in', async () => {
   await expect.poll(got).toContain('"answers":{"Which color?":"Blue","Which sizes?":["Large","Huge"]}')
   await expect(phone.getByRole('main').getByText('Thanks, painting now')).toBeVisible({ timeout: 15000 })
   await expect(ask).toBeHidden()
-  await expect(phone.getByLabel('Message', { exact: true })).toBeVisible()
 })
 
 test('a question answered on the Mac leaves the phone; a late answer is refused', async () => {
   await phone.getByLabel('Message', { exact: true }).fill('again')
   await phone.getByRole('button', { name: 'Send' }).click()
+  const perm = phone.getByRole('group', { name: 'Permission: Bash' })
+  await perm.getByRole('button', { name: 'Deny' }).click({ timeout: 15000 })
+  await expect.poll(got).toContain('"behavior":"deny"')
   const ask = phone.getByRole('form', { name: 'Question' })
   await expect(ask).toBeVisible({ timeout: 15000 })
   await hive.evaluate(() => (window as any).api.chat.respondPermission('chat-a1', 'q1', 'allow', { questions: [], answers: {} }))
@@ -105,4 +115,16 @@ test('a question answered on the Mac leaves the phone; a late answer is refused'
   })
   expect(late).toEqual({ status: 409, error: 'already_answered' })
   await expect(ask).toBeHidden({ timeout: 10000 })
+})
+
+test('Butler is first in the list; a message starts its chat', async () => {
+  await phone.goto(BASE + '/#/')
+  await phone.getByRole('button', { name: 'Menu' }).click()
+  const menu = phone.getByRole('navigation', { name: 'Menu' })
+  // Overview, Approve, Todos, then Butler before any agent.
+  await expect(menu.getByRole('link').nth(3)).toContainText('Butler')
+  await menu.getByRole('link', { name: /Butler/ }).click()
+  await phone.getByLabel('Message').fill('hello butler')
+  await phone.getByRole('button', { name: 'Start' }).click()
+  await expect.poll(got, { timeout: 60000 }).toContain('hello butler')
 })

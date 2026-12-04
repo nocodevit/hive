@@ -13,6 +13,7 @@ import { checkForUpdates, autoCheckIfDue } from './updater'
 import type { HandoffBreakers } from './handoff-supervisor'
 import { countOpenPtmxFds, buildHealthReport, formatHealthReport, PtmxDeps } from './ptyHealth'
 import { execSync, execFileSync, execFile, spawn } from 'child_process'
+import { hostname as osHostname } from 'os'
 import { isHeadlessMode } from './headless'
 import { claudeJsonPath, discoverTools } from './butlerTools'
 import { createMcpClient } from './mcpHttp'
@@ -906,52 +907,121 @@ function lastTurns() {
 }
 ipcMain.handle('butler:lastTurns', () => lastTurns())
 const questionWatch = createQuestionWatch()
+/** This Mac's name as macOS shows it ("Kim's Mac Studio"), for the remote page's top bar. */
+function machineName(): string {
+  try { const n = execFileSync('scutil', ['--get', 'ComputerName'], { encoding: 'utf-8', timeout: 2000 }).trim(); if (n) return n } catch { /* not macOS */ }
+  return osHostname().replace(/\.local$/, '')
+}
+/** Butler's own chat (chat-butler), first in the remote list. */
+function remoteButlerRow() {
+  const live = !!getChatSessionInfo(REMOTE_BUTLER_CHAT)?.live
+  const q = live ? questionWatch.question(REMOTE_BUTLER_CHAT) : undefined
+  const perms = live ? questionWatch.permissions(REMOTE_BUTLER_CHAT).map(({ requestId, tool, hint }) => ({ requestId, tool, hint })) : []
+  let task = '', reply = '', updatedAt = 0
+  try {
+    const log = getChatSessionInfo(REMOTE_BUTLER_CHAT)?.logPath || latestChatLogPath(join(DATA_DIR, 'chat-logs'), 'butler')
+    if (log && existsSync(log)) {
+      updatedAt = statSync(log).mtimeMs
+      const t = lastTurn(readLogTailLines(log))
+      task = (t.task ?? '').slice(0, 300); reply = (t.reply ?? '').slice(0, 300)
+    }
+  } catch { /* unreadable */ }
+  const working = live && getChatSessionInfo(REMOTE_BUTLER_CHAT)?.activity === 'working'
+  return {
+    agentId: 'butler', agent: 'Butler', project: '', role: 'Butler', updatedAt,
+    state: !live ? 'off' as const : q || perms.length ? 'needs' as const : working ? 'working' as const : 'idle' as const,
+    permissions: perms, question: q && { requestId: q.requestId, questions: q.questions }, task, reply, ask: ''
+  }
+}
+/** A message to Butler as the owner; mounts its chat in the window first when it is off. */
+async function deliverToButler(text: string): Promise<{ ok: boolean; error?: string }> {
+  const deadline = Date.now() + 60_000
+  let asked = 0
+  while (!getChatSessionInfo(REMOTE_BUTLER_CHAT)?.live && Date.now() < deadline) {
+    const to = BrowserWindow.getAllWindows()[0]?.webContents
+    if (to && Date.now() - asked > 5000) { to.send('butler:mountChat'); asked = Date.now() }
+    await new Promise(r => setTimeout(r, 500))
+  }
+  for (let i = 0; i < 20; i++) {
+    const r = sendExternalUserMessage(REMOTE_BUTLER_CHAT, text)
+    if (r.ok) return { ok: true }
+    await new Promise(res => setTimeout(res, 500))
+  }
+  return { ok: false, error: 'no_session' }
+}
+/** Answered from the remote page: the card in the Hive window goes too. */
+const settleCard = (chatId: string, requestId: string) => {
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(`chat:event:${chatId}`, { type: 'control_cancel_request', request_id: requestId })
+}
 chatEventBus.on('event', ({ sessionId, event }: { sessionId: string; event: unknown }) => questionWatch.onEvent(sessionId, event))
 chatEventBus.on('answered', ({ sessionId, requestId }: { sessionId: string; requestId: string }) => questionWatch.closed(sessionId, requestId))
 // Remote view (remoteView/): a page for the owner's phone or other Mac, over Tailscale.
 const remoteView = createRemoteView({
   dataDir: DATA_DIR,
   tailscale: !process.env.HIVE_DATA_DIR,
+  machine: machineName(),
   onChange: () => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('remoteView:changed', remoteView.state()) },
   source: {
     agents: () => {
       const turns = lastTurns()
       const waits = new Map(agentWatch.pending(listLiveChatAgentIds()).map(w => [w.agentId, w]))
-      return butlerRows().map(r => {
+      return [remoteButlerRow(), ...butlerRows().map(r => {
         const w = waits.get(r.agentId)
-        const q = r.chatLive ? questionWatch.get(`chat-${r.agentId}`) : undefined
+        const q = r.chatLive ? questionWatch.question(`chat-${r.agentId}`) : undefined
+        const perms = r.chatLive ? questionWatch.permissions(`chat-${r.agentId}`).map(({ requestId, tool, hint }) => ({ requestId, tool, hint })) : []
         return {
           agentId: r.agentId, agent: r.agent, project: r.project, role: r.role, updatedAt: r.updatedAt,
-          state: !r.chatLive ? 'off' as const : w || q ? 'needs' as const : r.activity === 'working' ? 'working' as const : 'idle' as const,
-          blocked: !q && !!w && w.state !== 'waiting', question: q && { requestId: q.requestId, questions: q.questions }, task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' ? w.text.slice(0, 300) : ''
+          state: !r.chatLive ? 'off' as const : w || q || perms.length ? 'needs' as const : r.activity === 'working' ? 'working' as const : 'idle' as const,
+          permissions: perms, question: q && { requestId: q.requestId, questions: q.questions }, task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' && !q && !perms.length ? w.text.slice(0, 300) : ''
         }
-      })
+      })]
     },
-    approvals: () => approvals.pending().map(a => a.title),
+    approvals: () => approvals.pending().map(a => ({ id: a.id, title: a.title, subtitle: a.subtitle, draft: a.draft.slice(0, 4000), action: a.action })),
+    approve: async (id, ok) => {
+      if (!approvals.pending().some(a => a.id === id)) return { ok: false, error: 'already_answered' }
+      return ok ? approvals.approve(id) : approvals.reject(id) ? { ok: true } : { ok: false, error: 'already_answered' }
+    },
     answer: (agentId, requestId, input) => {
       const chatId = `chat-${agentId}`
-      const q = getChatSessionInfo(chatId)?.live ? questionWatch.get(chatId) : undefined
+      const q = getChatSessionInfo(chatId)?.live ? questionWatch.question(chatId) : undefined
       if (!q || q.requestId !== requestId) return { ok: false, error: 'already_answered' }
       const answers = buildAnswers(q, input)
       if (!answers) return { ok: false, error: 'bad_answer' }
       const r = respondPermission(chatId, requestId, 'allow', { questions: q.raw, answers })
       if (!r.ok) return { ok: false, error: 'no_session' }
-      // The card in the Hive window is settled too.
-      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(`chat:event:${chatId}`, { type: 'control_cancel_request', request_id: requestId })
+      settleCard(chatId, requestId)
       return { ok: true }
     },
-    send: (agentId, text) => {
-      const row = butlerRows().find(r => r.agentId === agentId)
-      if (!row) return { ok: false, error: 'no_such_agent' }
-      // Never auto-starts a chat, and never types under an open question or permission card.
-      if (!row.chatLive) return { ok: false, error: 'no_session' }
-      if (questionWatch.get(`chat-${agentId}`)) return { ok: false, error: 'question_open' }
-      if (agentWatch.pending([agentId]).some(w => w.agentId === agentId && w.state !== 'waiting')) return { ok: false, error: 'blocked' }
-      const r = sendExternalUserMessage(`chat-${agentId}`, text)
-      return r.ok ? { ok: true } : { ok: false, error: 'no_session' }
+    permit: (agentId, requestId, allow) => {
+      const chatId = `chat-${agentId}`
+      const p = getChatSessionInfo(chatId)?.live ? questionWatch.permission(chatId, requestId) : undefined
+      if (!p) return { ok: false, error: 'already_answered' }
+      const r = allow ? respondPermission(chatId, requestId, 'allow', p.input) : respondPermission(chatId, requestId, 'deny', undefined, 'Denied by user from Remote View')
+      if (!r.ok) return { ok: false, error: 'no_session' }
+      settleCard(chatId, requestId)
+      return { ok: true }
     },
+    todos: () => {
+      const all = todos.all()
+      const pick = (t: (typeof all)[number]) => ({
+        id: t.id, title: t.title, status: t.status, priority: t.priority, due: t.due, createdAt: t.createdAt, closedAt: t.closedAt,
+        assignee: t.assignee && { agentId: t.assignee.agentId, agent: t.assignee.agent, project: t.assignee.project },
+        work: t.work && { state: t.work.state, text: t.work.text.slice(0, 300) }
+      })
+      const done = all.filter(t => t.status === 'done').sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0)).slice(0, 30)
+      return [...all.filter(t => t.status === 'open'), ...done].map(pick)
+    },
+    addTodo: (title, due) => (todos.add({ title, due, source: 'manual', who: 'owner' }) ? { ok: true } : { ok: false, error: 'bad_request' }),
+    setTodo: (id, done) => {
+      const t = todos.get(id)
+      if (!t) return { ok: false, error: 'not_pending' }
+      if (t.status === (done ? 'done' : 'open')) return { ok: true }
+      return todos.setStatus(id, done ? 'done' : 'open', 'owner') ? { ok: true } : { ok: false, error: 'not_pending' }
+    },
+    // Starts the chat when it is off, as a click on it in Hive would.
+    send: (agentId, text) => (agentId === 'butler' ? deliverToButler(text) : deliverToAgent(agentId, text)),
     chat: agentId => {
-      const row = butlerRows().find(r => r.agentId === agentId)
+      const row = agentId === 'butler' ? { agent: 'Butler' } : butlerRows().find(r => r.agentId === agentId)
       if (!row) return null
       const log = getChatSessionInfo(`chat-${agentId}`)?.logPath || latestChatLogPath(join(DATA_DIR, 'chat-logs'), agentId)
       if (!log || !existsSync(log)) return { agent: row.agent, version: 'none', items: [] }
@@ -966,6 +1036,7 @@ ipcMain.handle('remoteView:setEnabled', (_e, on: unknown) => remoteView.setEnabl
 ipcMain.handle('remoteView:setReplies', (_e, on: unknown) => remoteView.setReplies(on === true))
 ipcMain.handle('remoteView:newCode', () => remoteView.newCode())
 ipcMain.handle('remoteView:revoke', (_e, id: unknown) => remoteView.revoke(String(id)))
+ipcMain.handle('remoteView:rename', (_e, id: unknown, name: unknown) => remoteView.rename(String(id), String(name ?? '')))
 // Discuss with an agent instead of Butler: start its chat when it is off (as a click on it would),
 // then the context goes in as the owner's own message.
 /** Agents with what each one last worked on (dispatch picks by it). */

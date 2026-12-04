@@ -123,6 +123,7 @@ declare global {
         offerAnswered: () => Promise<{ ok: boolean }>
         onState: (cb: (s: ButlerState) => void) => () => void
         onStartAgent: (cb: (payload: { agentId: string; mode: 'resume' | 'new' }) => void) => () => void
+        onMountChat: (cb: () => void) => () => void
       }
       todos: {
         list: () => Promise<import('../renderer/src/lib/butler-todos').TodoView[]>

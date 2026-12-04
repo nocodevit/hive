@@ -26,7 +26,7 @@ export interface RemoteViewState {
   devices: { id: string; name: string; pairedAt: number; lastSeen: number }[]
 }
 
-export function createRemoteView(deps: { dataDir: string; source: ViewSource; onChange(): void; /** Off in tests: no real `tailscale serve`. */ tailscale: boolean }) {
+export function createRemoteView(deps: { dataDir: string; source: ViewSource; onChange(): void; /** Off in tests: no real `tailscale serve`. */ tailscale: boolean; machine?: string }) {
   const file = join(deps.dataDir, 'remote-view.json')
   const pairing = createPairing(file)
   const local = `127.0.0.1:${REMOTE_VIEW_PORT}`
@@ -42,7 +42,7 @@ export function createRemoteView(deps: { dataDir: string; source: ViewSource; on
   const handler = createViewHandler({
     hosts: () => (deps.tailscale ? (host ? [host] : []) : [local]),
     replies: () => readViewSettings(file).replies,
-    pairing, source: deps.source, files: FILES, onPaired: () => deps.onChange()
+    pairing, source: deps.source, files: FILES, onPaired: () => deps.onChange(), machine: deps.machine
   })
 
   async function up(): Promise<void> {
@@ -73,7 +73,8 @@ export function createRemoteView(deps: { dataDir: string; source: ViewSource; on
   return {
     state,
     start: () => { if (readViewSettings(file).enabled) void run(up) },
-    retry: () => { if (readViewSettings(file).enabled && (!server || (deps.tailscale && !host))) void run(up) },
+    // Also picks up a renamed machine: the address follows the new name.
+    retry: () => { if (readViewSettings(file).enabled && (!server || deps.tailscale)) void run(up) },
     async setEnabled(on: boolean) {
       writeViewSettings(file, { ...readViewSettings(file), enabled: on })
       await run(on ? up : down)
@@ -81,6 +82,7 @@ export function createRemoteView(deps: { dataDir: string; source: ViewSource; on
     },
     setReplies(on: boolean) { writeViewSettings(file, { ...readViewSettings(file), replies: on }); deps.onChange(); return state() },
     newCode: () => pairing.newCode(),
-    revoke(id: string) { pairing.revoke(id); deps.onChange(); return state() }
+    revoke(id: string) { pairing.revoke(id); deps.onChange(); return state() },
+    rename(id: string, name: string) { pairing.rename(id, name); deps.onChange(); return state() }
   }
 }

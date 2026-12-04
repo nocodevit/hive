@@ -187,7 +187,14 @@ App Settings → Remote View, off by default. Code: `src/main/remoteView/`.
 - A device pairs with an 8-digit code (QR or typed; one use, 5 minutes, 5
   tries) and gets an HttpOnly cookie. `remote-view.json` keeps only its hash.
 - An isolated `HIVE_DATA_DIR` skips Tailscale and serves plain localhost.
-- Replies have their own switch, off by default. A message goes only into a chat
-  that is already running. An open question shows its choices and is answered from
-  the page (`remoteView/questions.ts`, sent as claude's own control_response).
-  Permission cards and Approve items are shown only; they stay on the Mac.
+- Control has its own switch, off by default. With it on the page can: message an
+  agent (a chat that is off is started first, as a click in Hive would), answer an
+  open question, allow or deny a tool permission (`remoteView/questions.ts`, sent
+  as claude's own control_response; the Mac card goes too), approve or reject
+  Approve cards, and add or tick off todos (`GET /api/todos`, `POST /api/todo`).
+- Layout: top bar names the Mac being controlled (macOS computer name); a left
+  menu (Overview, Approve, Todos, Butler, agents by state) that is a drawer on a
+  phone. Pages are hash routes (`#/`, `#/approve`, `#/todos`, `#/a/<agentId>`).
+- A renamed Tailscale machine is picked up on the next retry (every minute): its
+  own serve entry under the old name is moved; anything else stays.
+- Paired devices can be renamed in Settings › Remote View.

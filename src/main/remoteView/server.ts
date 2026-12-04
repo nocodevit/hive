@@ -2,15 +2,16 @@
 // opens from a phone or another Mac over Tailscale.
 //   - Its own listener on 127.0.0.1, so the status server's routes are never
 //     reachable from outside. `tailscale serve` puts HTTPS in front of it.
-//   - GET only, except /api/pair, /api/send and /api/answer. Those type into a chat that is
-//     already running or answer its question, only while the owner allows replies (off by default).
+//   - GET only, except the POSTs: /api/pair, and while the owner allows control (off by
+//     default) /api/send (starts the chat when it is off), /api/answer (a question),
+//     /api/permit (allow/deny a tool) and /api/approve (an Approve card).
 //   - Each device pairs once with a short-lived code shown in Hive and gets an
 //     HttpOnly cookie; only the cookie's hash is stored, and it can be revoked.
 // Settings: <data>/remote-view.json { enabled, replies, devices }
 
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
-import type { OpenQuestion } from './questions'
+import type { OpenPermission, OpenQuestion } from './questions'
 import type { IncomingMessage, ServerResponse } from 'http'
 
 export interface RemoteDevice { id: string; name: string; hash: string; pairedAt: number; lastSeen: number }
@@ -18,14 +19,32 @@ export interface RemoteViewSettings { enabled: boolean; replies: boolean; device
 export interface ViewAgent {
   agentId: string; agent: string; project: string; role: string
   state: 'needs' | 'working' | 'idle' | 'off'
-  /** A permission card is open: it is answered on the Mac. */
-  blocked: boolean
+  /** Tool permission asks waiting on the owner. */
+  permissions: Omit<OpenPermission, 'input'>[]
   /** The question it waits on, answered from the page. */
   question?: { requestId: string; questions: OpenQuestion['questions'] }
   task: string; reply: string; ask: string; updatedAt: number
 }
 export interface ViewChat { agent: string; version: string; items: { role: string; text: string }[] }
-export interface ViewSource { agents(): ViewAgent[]; chat(agentId: string): ViewChat | null; approvals(): string[]; send(agentId: string, text: string): { ok: boolean; error?: string }; answer(agentId: string, requestId: string, answers: unknown): { ok: boolean; error?: string } }
+export interface ViewTodo {
+  id: string; title: string; status: 'open' | 'done' | 'dropped'; priority: 1 | 2 | 3; due?: string; createdAt: number; closedAt?: number
+  assignee?: { agentId: string; agent: string; project: string }
+  work?: { state: string; text: string }
+}
+export interface ViewApproval { id: string; title: string; subtitle: string; draft: string; action: string }
+type Result = { ok: boolean; error?: string }
+export interface ViewSource {
+  agents(): ViewAgent[]
+  chat(agentId: string): ViewChat | null
+  approvals(): ViewApproval[]
+  send(agentId: string, text: string): Promise<Result>
+  answer(agentId: string, requestId: string, answers: unknown): Result
+  permit(agentId: string, requestId: string, allow: boolean): Result
+  approve(id: string, ok: boolean): Promise<Result>
+  todos(): ViewTodo[]
+  addTodo(title: string, due?: string): Result
+  setTodo(id: string, done: boolean): Result
+}
 
 export const COOKIE = 'hive_view'
 export const CODE_TTL_MS = 5 * 60_000
@@ -91,6 +110,16 @@ export function createPairing(file: string, now: () => number = Date.now) {
       if (now() - d.lastSeen > 60_000) { d.lastSeen = now(); writeViewSettings(file, s) }
       return true
     },
+    /** The owner's own name for a device ("Kim's iPhone"); empty keeps the old one. */
+    rename(id: string, name: string): boolean {
+      const clean = name.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40)
+      const s = load()
+      const d = s.devices.find(x => x.id === id)
+      if (!d || !clean) return false
+      d.name = clean
+      writeViewSettings(file, s)
+      return true
+    },
     revoke(id: string) {
       const s = load()
       writeViewSettings(file, { ...s, devices: s.devices.filter(d => d.id !== id) })
@@ -116,6 +145,8 @@ export interface HandlerDeps {
   replies(): boolean
   files: Record<string, { type: string; body: string | Buffer }>
   onPaired?(): void
+  /** The Mac this page controls, shown in its top bar. */
+  machine?: string
 }
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -138,7 +169,7 @@ export function createViewHandler(deps: HandlerDeps) {
       const url = new URL(req.url || '/', 'http://view.local')
       const path = url.pathname
 
-      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer') {
+      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer' || path === '/api/permit' || path === '/api/approve' || path === '/api/todo') {
         if (req.method !== 'POST') return json(405, { ok: false, error: 'method' })
         // Only this page may post: browsers always send Origin on a POST.
         const origin = req.headers.origin || ''
@@ -157,14 +188,39 @@ export function createViewHandler(deps: HandlerDeps) {
           const r = deps.source.answer(body.agentId, body.requestId, body.answers)
           return json(r.ok ? 200 : 409, r)
         }
+        if (path === '/api/permit') {
+          if (typeof body?.agentId !== 'string' || typeof body?.requestId !== 'string' || typeof body?.allow !== 'boolean') return json(400, { ok: false, error: 'bad_request' })
+          const r = deps.source.permit(body.agentId, body.requestId, body.allow)
+          return json(r.ok ? 200 : 409, r)
+        }
+        if (path === '/api/todo') {
+          if (body?.op === 'add') {
+            const title = typeof body.title === 'string' ? body.title.trim() : ''
+            if (!title || title.length > 200) return json(400, { ok: false, error: 'bad_request' })
+            const r = deps.source.addTodo(title, typeof body.due === 'string' ? body.due : undefined)
+            return json(r.ok ? 200 : 409, r)
+          }
+          if (body?.op === 'status' && typeof body.id === 'string' && typeof body.done === 'boolean') {
+            const r = deps.source.setTodo(body.id, body.done)
+            return json(r.ok ? 200 : 409, r)
+          }
+          return json(400, { ok: false, error: 'bad_request' })
+        }
+        if (path === '/api/approve') {
+          if (typeof body?.id !== 'string' || typeof body?.ok !== 'boolean') return json(400, { ok: false, error: 'bad_request' })
+          const r = await deps.source.approve(body.id, body.ok)
+          return json(r.ok ? 200 : 409, r)
+        }
         if (path === '/api/send') {
           const text = typeof body?.text === 'string' ? body.text.trim() : ''
           const id = typeof body?.id === 'string' ? body.id : ''
           if (!text || !id || id.length > 64 || typeof body?.agentId !== 'string') return json(400, { ok: false, error: 'bad_request' })
           if (text.length > MAX_SEND) return json(413, { ok: false, error: 'too_large' })
           if (sent.includes(id)) return json(200, { ok: true })
-          const r = deps.source.send(body.agentId, text)
-          if (r.ok) { sent.push(id); if (sent.length > 200) sent.shift() }
+          // Held while a chat starts, so a retry meanwhile does not send twice.
+          sent.push(id); if (sent.length > 200) sent.shift()
+          const r = await deps.source.send(body.agentId, text).catch(() => ({ ok: false, error: 'no_session' }))
+          if (!r.ok && sent.includes(id)) sent.splice(sent.indexOf(id), 1)
           return json(r.ok ? 200 : 409, r)
         }
         const r = deps.pairing.redeem(String(body?.code ?? ''), String(req.headers['user-agent'] || ''))
@@ -177,7 +233,8 @@ export function createViewHandler(deps: HandlerDeps) {
       if (req.method !== 'GET') return json(405, { ok: false, error: 'method' })
       if (path.startsWith('/api/')) {
         if (!deps.pairing.check(cookieToken(req.headers.cookie))) return json(401, { ok: false, error: 'not_paired' })
-        if (path === '/api/agents') return json(200, { ok: true, agents: deps.source.agents(), approvals: deps.source.approvals(), replies: deps.replies() })
+        if (path === '/api/agents') return json(200, { ok: true, agents: deps.source.agents(), approvals: deps.source.approvals(), replies: deps.replies(), machine: deps.machine || 'Mac' })
+        if (path === '/api/todos') return json(200, { ok: true, todos: deps.source.todos() })
         if (path === '/api/chat') {
           const chat = deps.source.chat(url.searchParams.get('agentId') || '')
           if (!chat) return json(404, { ok: false, error: 'no_such_agent' })

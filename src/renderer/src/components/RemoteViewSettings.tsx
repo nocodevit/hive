@@ -8,6 +8,13 @@ export function RemoteViewSettings() {
   const [state, setState] = useState<State | null>(null)
   const [busy, setBusy] = useState(false)
   const [code, setCode] = useState<{ code: string; expires: number } | null>(null)
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
+  const saveName = async () => {
+    if (!editing) return
+    const e = editing
+    setEditing(null)
+    if (e.name.trim()) setState(await window.api.remoteView.rename(e.id, e.name))
+  }
 
   useEffect(() => {
     let alive = true
@@ -62,11 +69,11 @@ export function RemoteViewSettings() {
           <div className="mt-2 flex flex-col gap-2">
             <code className="select-text text-text-primary">{url}</code>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-text-primary">Let paired devices send messages to agents</span>
+              <span className="text-text-primary">Let paired devices control agents</span>
               <button
                 role="switch"
                 aria-checked={state!.replies}
-                aria-label="Let paired devices send messages to agents"
+                aria-label="Let paired devices control agents"
                 onClick={async () => setState(await window.api.remoteView.setReplies(!state!.replies))}
                 className={`w-9 h-5 shrink-0 rounded-full cursor-pointer transition-colors relative ${state!.replies ? 'bg-accent' : 'bg-bg-hover'}`}
               >
@@ -86,13 +93,30 @@ export function RemoteViewSettings() {
             )}
             {state!.devices.map(d => (
               <div key={d.id} className="flex items-center justify-between gap-3">
-                <span className="text-text-primary">{d.name} <span className="text-text-muted">· paired {new Date(d.pairedAt).toLocaleDateString()} · seen {new Date(d.lastSeen).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span></span>
+                {editing?.id === d.id ? (
+                  <input
+                    autoFocus
+                    aria-label="Device name"
+                    value={editing.name}
+                    maxLength={40}
+                    onChange={e => setEditing({ id: d.id, name: e.target.value })}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void saveName() }
+                      else if (e.key === 'Escape') { e.preventDefault(); setEditing(null) }
+                    }}
+                    onBlur={() => void saveName()}
+                    className="flex-1 min-w-0 px-2 py-0.5 rounded-md bg-bg-hover text-text-primary outline-none focus:ring-1 focus:ring-accent"
+                  />
+                ) : (
+                  <span className="text-text-primary">{d.name} <span className="text-text-muted">· paired {new Date(d.pairedAt).toLocaleDateString()} · seen {new Date(d.lastSeen).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span></span>
+                )}
+                {editing?.id !== d.id && <button aria-label={`Rename ${d.name}`} onClick={() => setEditing({ id: d.id, name: d.name })} className="text-text-muted hover:text-text-primary cursor-pointer">Rename</button>}
                 <button aria-label={`Remove ${d.name}`} onClick={async () => setState(await window.api.remoteView.revoke(d.id))} className="text-text-muted hover:text-red-400 cursor-pointer">Remove</button>
               </div>
             ))}
           </div>
         )}
-        <p className="mt-1.5 text-[12px] text-text-muted">{state?.replies ? 'Paired devices can send messages.' : 'Read only.'} Only devices on your Tailscale network that you paired.</p>
+        <p className="mt-1.5 text-[12px] text-text-muted">{state?.replies ? 'Paired devices can message, start chats, answer, allow tools and approve.' : 'Read only.'} Only devices on your Tailscale network that you paired.</p>
       </div>
     </div>
   )

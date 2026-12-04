@@ -79,6 +79,7 @@ export function ButlerPanel(p: Props) {
   const [mounted, setMounted] = useState(false)
 
   useEffect(() => { if (p.visible) setMounted(true) }, [p.visible])
+  useEffect(() => window.api.butler.onMountChat(() => setMounted(true)), [])
   useEffect(() => {
     if (!mounted || folder) return
     window.api.butler.folder().then(setFolder).catch(() => { /* main not ready */ })

@@ -298,6 +298,12 @@ const api = {
       ipcRenderer.on('butler:startAgent', handler)
       return () => ipcRenderer.removeListener('butler:startAgent', handler)
     },
+    /** Remote View sent Butler a message while its chat is off: mount (and so resume) it. */
+    onMountChat: (cb: () => void) => {
+      const handler = () => cb()
+      ipcRenderer.on('butler:mountChat', handler)
+      return () => ipcRenderer.removeListener('butler:mountChat', handler)
+    },
     state: () => ipcRenderer.invoke('butler:state') as Promise<ButlerState>,
     setEnabled: (enabled: boolean) => ipcRenderer.invoke('butler:setEnabled', enabled) as Promise<ButlerState>,
     confirmTrust: () => ipcRenderer.invoke('butler:confirmTrust') as Promise<{ ok: boolean }>,
@@ -421,6 +427,7 @@ const api = {
     setReplies: (on: boolean) => ipcRenderer.invoke('remoteView:setReplies', on) as Promise<RemoteViewState>,
     newCode: () => ipcRenderer.invoke('remoteView:newCode') as Promise<{ code: string; expires: number }>,
     revoke: (id: string) => ipcRenderer.invoke('remoteView:revoke', id) as Promise<RemoteViewState>,
+    rename: (id: string, name: string) => ipcRenderer.invoke('remoteView:rename', id, name) as Promise<RemoteViewState>,
     onChange: (cb: (v: RemoteViewState) => void) => {
       const handler = (_e: Electron.IpcRendererEvent, v: RemoteViewState) => cb(v)
       ipcRenderer.on('remoteView:changed', handler)
