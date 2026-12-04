@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { CODE_TTL_MS, COOKIE, cookieToken, createPairing, createViewHandler, readViewSettings } from '../remoteView/server'
+import { buildAnswers, createQuestionWatch } from '../remoteView/questions'
 import { serveOff, serveOn } from '../remoteView/serve'
 
 let dir: string, file: string
@@ -46,12 +47,13 @@ describe('http', () => {
   const pairing = () => createPairing(file)
   let p: ReturnType<typeof createPairing>
   let replies = false
+  const answer = vi.fn((_a: string, _r: string, _x: unknown): { ok: boolean; error?: string } => ({ ok: true }))
   const send = vi.fn((_id: string, _t: string): { ok: boolean; error?: string } => ({ ok: true }))
   beforeEach(async () => {
     replies = false; send.mockClear(); p = pairing()
     const h = createViewHandler({
       hosts: () => [`127.0.0.1:${port}`], replies: () => replies, pairing: p, files: { '/': { type: 'text/html', body: 'page' } },
-      source: { agents: () => [], approvals: () => [], send, chat: id => (id === 'a1' ? { agent: 'Bob', version: 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
+      source: { agents: () => [], approvals: () => [], send, answer, chat: id => (id === 'a1' ? { agent: 'Bob', version: 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
     })
     server = createServer((q, s) => void h(q, s))
     await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()))
@@ -91,6 +93,19 @@ describe('http', () => {
     expect((await post({ origin, cookie })).status).toBe(200)
     expect((await post({ origin, cookie })).status).toBe(200)
     expect(send.mock.calls).toEqual([['a1', '你好'], ['a1', '你好']])
+  })
+  it('answers a question only when paired and allowed', async () => {
+    const origin = `http://127.0.0.1:${port}`
+    const post = (headers: Record<string, string>, b: unknown = { agentId: 'a1', requestId: 'r1', answers: ['Red'] }) => call('/api/answer', { method: 'POST', headers, body: JSON.stringify(b) })
+    expect((await post({ origin })).status).toBe(401)
+    const cookie = (await pair()).headers['set-cookie'][0].split(';')[0]
+    expect((await post({ origin, cookie })).status).toBe(403)
+    replies = true
+    expect((await post({ cookie })).status).toBe(403)
+    expect((await post({ origin, cookie }, { agentId: 'a1' })).status).toBe(400)
+    expect(answer).not.toHaveBeenCalled()
+    expect((await post({ origin, cookie })).status).toBe(200)
+    expect(answer).toHaveBeenCalledWith('a1', 'r1', ['Red'])
   })
   it('refuses another host and another origin', async () => {
     expect((await call('/', { headers: { host: 'evil.example' } })).status).toBe(403)
@@ -138,5 +153,31 @@ describe('tailscale serve', () => {
     expect(await serveOn(1, fake({}, { BackendState: 'Stopped' }))).toEqual({ ok: false, error: 'not_connected' })
     expect(await serveOn(1, fake({}, { BackendState: 'Running', Self: { DNSName: host + '.' }, CertDomains: null }))).toEqual({ ok: false, error: 'no_https' })
     expect(await serveOn(1, async () => ({ ok: false, out: 'missing' }))).toEqual({ ok: false, error: 'tailscale_missing' })
+  })
+})
+
+describe('questions', () => {
+  const ask = (id: string) => ({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input: { questions: [
+    { question: 'Color?', header: 'C', multiSelect: false, options: [{ label: 'Red' }, { label: 'Blue' }] },
+    { question: 'Sizes?', header: 'S', multiSelect: true, options: [{ label: 'S' }, { label: 'L' }] }
+  ] } } })
+  it('opens on the ask and closes when answered, withdrawn or the turn ends', () => {
+    const w = createQuestionWatch()
+    w.onEvent('c', ask('r1'))
+    expect(w.get('c')?.requestId).toBe('r1')
+    // Other work in the same turn does not close it, nor does an old answer.
+    w.onEvent('c', { type: 'stream_event' }); w.onEvent('c', { type: 'user' }); w.closed('c', 'old')
+    expect(w.get('c')).toBeTruthy()
+    w.closed('c', 'r1'); expect(w.get('c')).toBeUndefined()
+    for (const end of [{ type: 'result' }, { type: 'system', subtype: 'init' }, { type: 'control_cancel_request', request_id: 'r2' }]) {
+      w.onEvent('c', ask('r2')); w.onEvent('c', end); expect(w.get('c')).toBeUndefined()
+    }
+    w.onEvent('c', { type: 'control_request', request_id: 'p', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: {} } })
+    expect(w.get('c')).toBeUndefined()
+  })
+  it('builds claude’s answers, all or nothing', () => {
+    const w = createQuestionWatch(); w.onEvent('c', ask('r1')); const q = w.get('c')!
+    expect(buildAnswers(q, ['Blue', ['S', 'my own']])).toEqual({ 'Color?': 'Blue', 'Sizes?': ['S', 'my own'] })
+    for (const bad of [null, [], ['Blue'], ['', ['S']], ['Blue', []], [['Blue'], ['S']], ['Blue', 'S'], ['x'.repeat(2001), ['S']]]) expect(buildAnswers(q, bad)).toBeNull()
   })
 })

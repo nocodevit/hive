@@ -7,6 +7,15 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.44.0] — 2026-12-04
+
+##### 📱 Remote View
+- **Reply from your phone or another Mac.** Turn on "Let paired devices send messages to agents" in Settings › Remote View (off by default) and send messages to agents whose chat is running. A message that did not go through stays in the box, and trying again never sends it twice.
+- **Answer an agent's question from your phone.** Pick from its choices or type your own answer; it goes straight to the agent.
+- **See what waits for your approval.** The page lists what is in Approve. Approving, and allowing or denying a permission request, stays on your Mac.
+
+---
+
 ## [2.43.0] — 2026-12-04
 
 ##### 📱 Remote View

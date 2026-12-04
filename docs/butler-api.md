@@ -188,5 +188,6 @@ App Settings → Remote View, off by default. Code: `src/main/remoteView/`.
   tries) and gets an HttpOnly cookie. `remote-view.json` keeps only its hash.
 - An isolated `HIVE_DATA_DIR` skips Tailscale and serves plain localhost.
 - Replies have their own switch, off by default. A message goes only into a chat
-  that is already running with no question or permission card open; the page
-  also lists what waits in Approve. Approving stays on the Mac.
+  that is already running. An open question shows its choices and is answered from
+  the page (`remoteView/questions.ts`, sent as claude's own control_response).
+  Permission cards and Approve items are shown only; they stay on the Mac.

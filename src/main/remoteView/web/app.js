@@ -63,13 +63,14 @@
     box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); form.requestSubmit() } }
     form.onsubmit = e => { e.preventDefault(); void send() }
     form.append(box, btn); form.hidden = true; note.hidden = true
-    chat.append(head, msgs, note, form); cols.append(list, chat)
+    const ask = el('form', 'askbox'); ask.hidden = true; ask.setAttribute('aria-label', 'Question')
+    chat.append(head, msgs, ask, note, form); cols.append(list, chat)
     root.replaceChildren(stale, cols)
-    ui = { stale, cols, list, head, title, msgs, form, box, btn, note, grow, problem: '' }
+    ui = { stale, cols, list, head, title, msgs, ask, form, box, btn, note, grow, problem: '' }
     listKey = ''
   }
 
-  const WHY = { replies_off: 'Replies are off in Hive settings.', no_session: 'This chat is not running. Start it on your Mac.', blocked: 'Answer this on your Mac.', no_such_agent: 'This agent is gone.' }
+  const WHY = { replies_off: 'Replies are off in Hive settings.', no_session: 'This chat is not running. Start it on your Mac.', blocked: 'Allow or deny this on your Mac.', question_open: 'Answer the question above.', already_answered: 'This was already answered.', bad_answer: 'Answer every question.', no_such_agent: 'This agent is gone.' }
   async function send() {
     const id = selected, text = ui.box.value.trim()
     if (!text || sending) return
@@ -89,13 +90,73 @@
     drawComposer()
     if (!err) void tick()
   }
+  // Built once per question, so typing and picks survive the refreshes.
+  let askKey = ''
+  function drawAsk(a) {
+    const q = replies && a && a.question
+    const key = q ? a.agentId + ':' + q.requestId : ''
+    ui.ask.hidden = !q
+    if (key === askKey && (!q || ui.ask.childElementCount)) return
+    askKey = key
+    ui.ask.replaceChildren()
+    if (!q) return
+    const id = a.agentId
+    const picks = q.questions.map(() => new Set())
+    const inputs = []
+    const btn = el('button', 'primary', 'Answer'); btn.type = 'submit'
+    q.questions.forEach((x, i) => {
+      const f = el('fieldset')
+      f.append(el('legend', '', x.question))
+      const refresh = []
+      for (const o of x.options) {
+        const b = el('button', 'opt'); b.type = 'button'
+        b.append(el('span', 'optname', o.label))
+        if (o.description) b.append(el('span', 'optwhy', o.description))
+        const paint = () => b.setAttribute('aria-pressed', String(picks[i].has(o.label)))
+        refresh.push(paint); paint()
+        b.onclick = () => {
+          const had = picks[i].has(o.label)
+          if (!x.multiSelect) { picks[i].clear(); own.value = '' }
+          if (had) picks[i].delete(o.label); else picks[i].add(o.label)
+          refresh.forEach(r => r())
+        }
+        f.append(b)
+      }
+      const own = el('input'); own.placeholder = 'Or type your own answer'; own.maxLength = 2000; own.setAttribute('aria-label', 'Your own answer: ' + x.question)
+      own.oninput = () => { if (!x.multiSelect && own.value.trim()) { picks[i].clear(); refresh.forEach(r => r()) } }
+      inputs.push(own); f.append(own); ui.ask.append(f)
+    })
+    ui.ask.append(btn)
+    ui.ask.onsubmit = async e => {
+      e.preventDefault()
+      if (btn.disabled) return
+      const answers = q.questions.map((x, i) => { const v = [...picks[i]]; const t = inputs[i].value.trim(); if (t) v.push(t); return x.multiSelect ? v : v[0] || '' })
+      if (answers.some(v => !v.length)) { ui.problem = WHY.bad_answer; return drawComposer() }
+      btn.disabled = true; btn.textContent = 'Sending…'; ui.problem = ''; drawComposer()
+      let err = 'Not sent. Try again.'
+      try {
+        const r = await fetch('/api/answer', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: id, requestId: q.requestId, answers }), signal: AbortSignal.timeout(10000) })
+        const j = await r.json()
+        if (r.status === 401) return showPair()
+        err = r.ok ? '' : WHY[j.error] || err
+      } catch { /* shown below */ }
+      btn.disabled = false; btn.textContent = 'Answer'
+      if (!ui) return
+      if (selected === id) ui.problem = err
+      const now = agents.find(v => v.agentId === id)
+      if (!err && now && now.question && now.question.requestId === q.requestId) delete now.question
+      drawComposer()
+      void tick()
+    }
+  }
   function drawComposer() {
     const a = agents.find(x => x.agentId === selected)
-    const can = replies && a && a.state !== 'off' && !a.blocked
+    const can = replies && a && a.state !== 'off' && !a.blocked && !a.question
+    drawAsk(a)
     ui.form.hidden = !can
     ui.btn.disabled = sending
     ui.btn.textContent = sending ? 'Sending…' : 'Send'
-    const note = ui.problem || (!a ? '' : a.blocked ? WHY.blocked : replies && a.state === 'off' ? WHY.no_session : '')
+    const note = ui.problem || (!a ? '' : a.blocked ? WHY.blocked : a.question && !replies ? WHY.replies_off : replies && a.state === 'off' ? WHY.no_session : '')
     ui.note.textContent = note
     ui.note.hidden = !note
   }

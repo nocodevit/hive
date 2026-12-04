@@ -111,7 +111,7 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   expect(bodies).toHaveLength(2)
   expect(bodies[0].id).toBe(bodies[1].id)
   blocked = true
-  await expect(phone.getByText('Answer this on your Mac.')).toBeVisible({ timeout: 10000 })
+  await expect(phone.getByText('Allow or deny this on your Mac.')).toBeVisible({ timeout: 10000 })
   await expect(box).toBeHidden()
   await phone.getByRole('button', { name: 'Back to agents' }).click()
   await expect(phone.getByText('Send the weekly report')).toBeVisible()

@@ -1095,6 +1095,7 @@ export function respondPermission(
   try {
     session.child.stdin.write(JSON.stringify(frame) + '\n')
     try { appendFileSync(session.logPath, JSON.stringify({ _direction: 'stdin', ...frame }) + '\n') } catch {}
+    try { chatEventBus.emit('answered', { sessionId: id, requestId }) } catch {}
     return { ok: true }
   } catch (e) {
     return { ok: false, error: String(e) }

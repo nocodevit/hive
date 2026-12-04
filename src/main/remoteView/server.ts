@@ -2,14 +2,15 @@
 // opens from a phone or another Mac over Tailscale.
 //   - Its own listener on 127.0.0.1, so the status server's routes are never
 //     reachable from outside. `tailscale serve` puts HTTPS in front of it.
-//   - GET only, except /api/pair and /api/send. Sending types into a chat that is
-//     already running, and only while the owner allows replies (off by default).
+//   - GET only, except /api/pair, /api/send and /api/answer. Those type into a chat that is
+//     already running or answer its question, only while the owner allows replies (off by default).
 //   - Each device pairs once with a short-lived code shown in Hive and gets an
 //     HttpOnly cookie; only the cookie's hash is stored, and it can be revoked.
 // Settings: <data>/remote-view.json { enabled, replies, devices }
 
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
+import type { OpenQuestion } from './questions'
 import type { IncomingMessage, ServerResponse } from 'http'
 
 export interface RemoteDevice { id: string; name: string; hash: string; pairedAt: number; lastSeen: number }
@@ -17,12 +18,14 @@ export interface RemoteViewSettings { enabled: boolean; replies: boolean; device
 export interface ViewAgent {
   agentId: string; agent: string; project: string; role: string
   state: 'needs' | 'working' | 'idle' | 'off'
-  /** A question or permission card is open: it is answered on the Mac, not by a message. */
+  /** A permission card is open: it is answered on the Mac. */
   blocked: boolean
+  /** The question it waits on, answered from the page. */
+  question?: { requestId: string; questions: OpenQuestion['questions'] }
   task: string; reply: string; ask: string; updatedAt: number
 }
 export interface ViewChat { agent: string; version: string; items: { role: string; text: string }[] }
-export interface ViewSource { agents(): ViewAgent[]; chat(agentId: string): ViewChat | null; approvals(): string[]; send(agentId: string, text: string): { ok: boolean; error?: string } }
+export interface ViewSource { agents(): ViewAgent[]; chat(agentId: string): ViewChat | null; approvals(): string[]; send(agentId: string, text: string): { ok: boolean; error?: string }; answer(agentId: string, requestId: string, answers: unknown): { ok: boolean; error?: string } }
 
 export const COOKIE = 'hive_view'
 export const CODE_TTL_MS = 5 * 60_000
@@ -135,12 +138,12 @@ export function createViewHandler(deps: HandlerDeps) {
       const url = new URL(req.url || '/', 'http://view.local')
       const path = url.pathname
 
-      if (path === '/api/pair' || path === '/api/send') {
+      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer') {
         if (req.method !== 'POST') return json(405, { ok: false, error: 'method' })
         // Only this page may post: browsers always send Origin on a POST.
         const origin = req.headers.origin || ''
         if (origin !== `https://${host}` && origin !== `http://${host}`) return json(403, { ok: false, error: 'bad_origin' })
-        if (path === '/api/send') {
+        if (path !== '/api/pair') {
           if (!deps.pairing.check(cookieToken(req.headers.cookie))) return json(401, { ok: false, error: 'not_paired' })
           if (!deps.replies()) return json(403, { ok: false, error: 'replies_off' })
         }
@@ -149,6 +152,11 @@ export function createViewHandler(deps: HandlerDeps) {
         for await (const chunk of req) { raw += chunk; if (raw.length > MAX_BODY) return json(413, { ok: false, error: 'too_large' }) }
         let body: any
         try { body = JSON.parse(raw) } catch { return json(400, { ok: false, error: 'bad_json' }) }
+        if (path === '/api/answer') {
+          if (typeof body?.agentId !== 'string' || typeof body?.requestId !== 'string') return json(400, { ok: false, error: 'bad_request' })
+          const r = deps.source.answer(body.agentId, body.requestId, body.answers)
+          return json(r.ok ? 200 : 409, r)
+        }
         if (path === '/api/send') {
           const text = typeof body?.text === 'string' ? body.text.trim() : ''
           const id = typeof body?.id === 'string' ? body.id : ''
