@@ -7,6 +7,13 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.46.1] — 2026-12-04
+
+##### Fixes
+- **Remote View fits the screen.** A blank strip above the top bar is gone, and the phone tab bar no longer sits partly below the screen edge.
+
+---
+
 ## [2.46.0] — 2026-12-04
 
 ##### Remote View, redesigned
