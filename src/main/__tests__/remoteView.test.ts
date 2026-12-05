@@ -3,7 +3,7 @@ import { createServer, request, type Server } from 'http'
 import { mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { CODE_TTL_MS, COOKIE, cookieToken, createPairing, createViewHandler, readViewSettings } from '../remoteView/server'
+import { CODE_TTL_MS, COOKIE, cookieToken, createPairing, createViewHandler, liteItems, readViewSettings } from '../remoteView/server'
 import { buildAnswers, createQuestionWatch } from '../remoteView/questions'
 import { serveOff, serveOn } from '../remoteView/serve'
 
@@ -69,7 +69,7 @@ describe('http', () => {
     replies = false; todo.mockClear(); send.mockClear(); permit.mockClear(); approve.mockClear(); reopen.mockClear(); p = pairing()
     const h = createViewHandler({
       hosts: () => [`127.0.0.1:${port}`], replies: () => replies, pairing: p, files: { '/': { type: 'text/html', body: 'page' } },
-      source: { agents: () => [], approvals: () => [], closed: () => closed, reopen, send, answer, permit, approve, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: id => (id === 'a1' ? { agent: 'Bob', version: 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
+      source: { agents: () => [], approvals: () => [], closed: () => closed, reopen, send, answer, permit, approve, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: (id, lite) => (id === 'a1' ? { agent: 'Bob', version: lite ? 'v1-lite' : 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
     })
     server = createServer((q, s) => void h(q, s))
     await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()))
@@ -203,10 +203,23 @@ describe('http', () => {
     expect((await call('/api/agents', { headers: { cookie } })).status).toBe(200)
     expect(JSON.parse((await call('/api/chat?agentId=a1', { headers: { cookie } })).text).items).toHaveLength(1)
     expect(JSON.parse((await call('/api/chat?agentId=a1&v=v1', { headers: { cookie } })).text).same).toBe(true)
+    expect(JSON.parse((await call('/api/chat?agentId=a1&v=v1&lite=1', { headers: { cookie } })).text).version).toBe('v1-lite')
     expect((await call('/api/chat?agentId=nope', { headers: { cookie } })).status).toBe(404)
     for (const path of ['/chat/send', '/api/chat', '/hooks']) expect((await call(path, { method: 'POST', headers: { cookie } })).status).toBe(405)
     expect((await call('/agents', { headers: { cookie } })).status).toBe(404)
     expect((await call('/constructor')).status).toBe(404)
+  })
+})
+
+describe('light mode', () => {
+  it('keeps the owner messages and the last answer of each turn, no tool steps', () => {
+    const items = [
+      { role: 'user', text: 'a' }, { role: 'assistant', text: 'thinking' }, { role: 'tool', text: 'Bash · ls' }, { role: 'assistant', text: 'done a' }, { role: 'result', text: 'turn complete' },
+      { role: 'user', text: 'b' }, { role: 'tool', text: 'Read' },
+      { role: 'user', text: 'c' }, { role: 'assistant', text: 'so far' }
+    ]
+    expect(liteItems(items)).toEqual([{ role: 'user', text: 'a' }, { role: 'assistant', text: 'done a' }, { role: 'user', text: 'b' }, { role: 'user', text: 'c' }, { role: 'assistant', text: 'so far' }])
+    expect(liteItems([])).toEqual([])
   })
 })
 

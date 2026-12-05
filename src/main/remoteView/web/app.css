@@ -237,3 +237,14 @@ body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
 .mark.failed { color:var(--danger) }
 .mark .linkbtn { min-height:28px; font-size:12px }
 .m.pending { opacity:.75 }
+/* Light mode switch (header + chat head) */
+.lite { flex:none; margin-left:auto; min-height:44px; display:inline-flex; align-items:center; gap:6px; padding:0 4px 0 8px; font:600 12px var(--body); color:var(--muted) }
+.lite .knob { width:30px; height:18px; border-radius:9px; background:color-mix(in srgb, var(--muted) 45%, transparent); position:relative; transition:background 150ms }
+.lite .knob::after { content:''; position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:50%; background:var(--card); box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform 150ms }
+.lite[aria-checked="true"] { color:var(--accent) }
+.lite[aria-checked="true"] .knob { background:var(--accent-deep) }
+.lite[aria-checked="true"] .knob::after { transform:translateX(12px) }
+@media (prefers-reduced-motion: reduce) { .lite .knob, .lite .knob::after { transition:none } }
+.agentnote { width:fit-content; max-width:100%; margin-top:3px; padding:1px 7px; border-radius:6px; background:var(--tert); color:var(--ink2); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.chattitle { flex:1 }
+.top .mac { flex:1 }

@@ -17,7 +17,7 @@ test.beforeAll(async () => {
   mkdirSync(join(dataDir, 'chat-logs'))
   writeFileSync(join(dataDir, 'data.json'), JSON.stringify({
     projects: [{ id: 'p1', name: 'Demo', folder: dataDir, zones: [] }],
-    agents: [{ id: 'a1', name: 'Alice', projectId: 'p1', role: 'Dev' }, { id: 'a2', name: 'Cody', projectId: 'p1', role: 'QA' }]
+    agents: [{ id: 'a1', name: 'Alice', projectId: 'p1', role: 'Dev', note: 'Login owner' }, { id: 'a2', name: 'Cody', projectId: 'p1', role: 'QA' }]
   }))
   writeFileSync(log(), [user('Fix the login bug'), bot('Done. <img src=x onerror="window.pwned=1"> Run `npm test`.')].join('\n') + '\n')
   execSync('npx electron-vite build', { cwd: ROOT, stdio: 'pipe', timeout: 60000 })
@@ -168,6 +168,42 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.unroute('**/api/reopen')
   await phone.unroute('**/api/agents')
   await phone.unroute('**/api/approve')
+
+  // The agent's note shows; a chat seen before opens at once; light mode drops the tool steps.
+  await tabs.getByRole('link', { name: /Agents/ }).click()
+  const alice2 = phone.getByRole('button', { name: /Alice/ })
+  await expect(alice2).toContainText('Login owner')
+  const tool = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'npm test' } }] } })
+  writeFileSync(log(), [user('Fix the login bug'), tool, bot('Step one'), bot('All done here')].join('\n') + '\n')
+  await alice2.click()
+  const main = phone.getByRole('main')
+  await expect(main.getByText('All done here')).toBeVisible({ timeout: 10000 })
+  await expect(main.getByText('Step one')).toBeVisible()
+  await expect(main.getByText('Login owner')).toBeVisible()
+  await phone.getByRole('button', { name: 'Back to agents' }).click()
+  let hold = true
+  await phone.route('**/api/chat**', async route => { while (hold) await new Promise(r => setTimeout(r, 50)); await route.continue() })
+  await phone.getByRole('button', { name: /Alice/ }).click()
+  await expect(main.getByText('All done here')).toBeVisible({ timeout: 1000 })
+  await expect(main.getByText('Loading…')).toBeHidden()
+  hold = false
+  await phone.unroute('**/api/chat**')
+  const lite = phone.getByRole('region', { name: 'Chat' }).getByRole('switch', { name: 'Light mode: final answers only' })
+  await expect(lite).toHaveAttribute('aria-checked', 'false')
+  const liteReq = phone.waitForRequest(r => r.url().includes('/api/chat') && r.url().includes('lite=1'))
+  await lite.click()
+  await liteReq
+  await expect(main.getByText('Step one')).toBeHidden({ timeout: 10000 })
+  await expect(main.getByText('All done here')).toBeVisible()
+  await expect(main.getByText('Fix the login bug')).toBeVisible()
+  await phone.reload()
+  await expect(lite).toHaveAttribute('aria-checked', 'true')
+  await expect(main.getByText('Step one')).toBeHidden()
+  await expect(main.getByText('All done here')).toBeVisible({ timeout: 10000 })
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'lite.png') })
+  await lite.click()
+  await expect(main.getByText('Step one')).toBeVisible({ timeout: 10000 })
+  await phone.getByRole('button', { name: 'Back to agents' }).click()
 
   // Todos from the phone: add one, tick it done.
   await tabs.getByRole('link', { name: /Todos/ }).click()

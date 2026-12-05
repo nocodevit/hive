@@ -18,6 +18,8 @@ export interface RemoteDevice { id: string; name: string; hash: string; pairedAt
 export interface RemoteViewSettings { enabled: boolean; replies: boolean; devices: RemoteDevice[] }
 export interface ViewAgent {
   agentId: string; agent: string; project: string; role: string
+  /** The owner's note on the agent in Hive (the sidebar tag). */
+  note?: string
   state: 'needs' | 'working' | 'idle' | 'off'
   /** Tool permission asks waiting on the owner. */
   permissions: Omit<OpenPermission, 'input'>[]
@@ -26,6 +28,18 @@ export interface ViewAgent {
   task: string; reply: string; ask: string; updatedAt: number
 }
 export interface ViewChat { agent: string; version: string; items: { role: string; text: string }[] }
+type ChatItem = ViewChat['items'][number]
+/** Light mode: the owner's messages and the last thing the agent said in each turn; no tool steps. */
+export function liteItems(items: ChatItem[]): ChatItem[] {
+  const out: ChatItem[] = []
+  let last: ChatItem | null = null
+  for (const i of items) {
+    if (i.role === 'user') { if (last) out.push(last); last = null; out.push(i) }
+    else if (i.role === 'assistant') last = i
+  }
+  if (last) out.push(last)
+  return out
+}
 export interface ViewTodo {
   id: string; title: string; status: 'open' | 'done' | 'dropped'; priority: 1 | 2 | 3; due?: string; createdAt: number; closedAt?: number
   assignee?: { agentId: string; agent: string; project: string }
@@ -37,7 +51,7 @@ export interface ViewClosed { id: string; kind: string; title: string; subtitle:
 type Result = { ok: boolean; error?: string }
 export interface ViewSource {
   agents(): ViewAgent[]
-  chat(agentId: string): ViewChat | null
+  chat(agentId: string, lite: boolean): ViewChat | null
   approvals(): ViewApproval[]
   send(agentId: string, text: string): Promise<Result>
   answer(agentId: string, requestId: string, answers: unknown): Result
@@ -248,7 +262,7 @@ export function createViewHandler(deps: HandlerDeps) {
         if (path === '/api/agents') return json(200, { ok: true, agents: deps.source.agents(), approvals: deps.source.approvals(), closed: deps.source.closed(), replies: deps.replies(), machine: deps.machine || 'Mac' })
         if (path === '/api/todos') return json(200, { ok: true, todos: deps.source.todos() })
         if (path === '/api/chat') {
-          const chat = deps.source.chat(url.searchParams.get('agentId') || '')
+          const chat = deps.source.chat(url.searchParams.get('agentId') || '', url.searchParams.get('lite') === '1')
           if (!chat) return json(404, { ok: false, error: 'no_such_agent' })
           if (url.searchParams.get('v') === chat.version) return json(200, { ok: true, same: true })
           return json(200, { ok: true, ...chat })

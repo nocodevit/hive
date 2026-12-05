@@ -19,6 +19,12 @@
   const keys = { side: '', page: '', tabs: '' }
   const busy = {}, errs = {}
   let undo = null, undoTimer = 0
+  // Chats seen this visit, so going back to one shows it at once (then only changes are fetched).
+  const chats = {}
+  // Light mode: only the owner's messages and each turn's final answer come over the wire.
+  let lite = false
+  try { lite = localStorage.getItem('hive-lite') === '1' } catch { /* private mode */ }
+  const chatKey = id => id + (lite ? '|lite' : '')
   // Unsent text survives a refresh or a closed tab (this device only).
   try { drafts = JSON.parse(localStorage.getItem('hive-drafts') || '{}') || {} } catch { drafts = {} }
   // What this device sent, per agent: sending → sent (Hive has it) → received (in the agent's chat).
@@ -99,13 +105,31 @@
     showPair(j.error === 'no_code' ? 'This code has expired. Make a new one in Hive.' : 'Wrong code.')
   }
 
+  const switches = []
+  function liteSwitch() {
+    const b = el('button', 'lite'); b.type = 'button'; b.setAttribute('role', 'switch'); b.setAttribute('aria-label', 'Light mode: final answers only')
+    b.title = 'Light mode: only final answers, no tool steps'
+    b.append(el('span', 'knob'), el('span', '', 'Light'))
+    b.onclick = () => {
+      lite = !lite
+      try { localStorage.setItem('hive-lite', lite ? '1' : '0') } catch { /* private mode */ }
+      paintLite()
+      if (view.kind === 'chat') { version = ''; const c = chats[chatKey(view.id)]; if (c) drawChat(c.c, c.scroll); else ui.msgs.replaceChildren(el('div', 'empty', 'Loading…')) }
+      void tick()
+    }
+    switches.push(b)
+    return b
+  }
+  const paintLite = () => { for (const b of switches) b.setAttribute('aria-checked', String(lite)) }
+
   // ── Shell: header, left menu (wide), tab bar (phone) ───────────────────
   function build() {
+    switches.length = 0
     const top = el('header', 'top')
     const brand = el('a', 'brand'); brand.href = '#/'; brand.setAttribute('aria-label', 'Hive home'); brand.append(el('span', 'logo', 'H'), el('span', '', 'Hive'))
     const mac = el('div', 'mac'), live = el('i', 'live'), macName = el('b', '', '…'), host = el('code', '', location.host), status = el('span', 'status', 'Connecting')
     status.setAttribute('role', 'status')
-    mac.append(live, el('span', '', 'Controlling'), macName, host, status)
+    mac.append(live, el('span', '', 'Controlling'), macName, host, status, liteSwitch())
     const big = el('h1', 'big', 'Hive')
     top.append(brand, mac, big)
 
@@ -122,8 +146,9 @@
     back.onclick = () => { if (moved) history.back(); else go('#/') }
     const av = el('span', 'av'), avText = el('span', ''), avDot = dot('off')
     av.append(avText, avDot)
-    const tbox = el('div', 'chattitle'), title = el('div', 'name'), sub = el('div', 'sub')
-    tbox.append(title, sub); head.append(back, av, tbox)
+    const tbox = el('div', 'chattitle'), title = el('div', 'name'), sub = el('div', 'sub'), agentNote = el('div', 'agentnote')
+    agentNote.hidden = true
+    tbox.append(title, sub, agentNote); head.append(back, av, tbox, liteSwitch())
     const card = el('div', 'chatcard')
     const msgs = el('div', 'msgs')
     const sheet = el('div', 'sheet'); sheet.hidden = true
@@ -147,8 +172,9 @@
     const stale = el('div', 'stale', 'Cannot reach Hive. Is the Mac awake and Hive open?'); stale.hidden = true; stale.setAttribute('role', 'alert')
     const toast = el('div', 'toast'); toast.hidden = true; toast.setAttribute('role', 'status')
     root.replaceChildren(top, stale, shell, tabs, toast)
-    ui = { toast, big, live, macName, status, stale, side, main, tabs, list, chat, avText, avDot, title, sub, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
+    ui = { toast, big, live, macName, status, stale, side, main, tabs, list, chat, avText, avDot, title, sub, agentNote, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
     keys.side = keys.page = keys.tabs = ''
+    paintLite()
   }
 
   const go = hash => { if (location.hash !== hash) location.hash = hash; else route() }
@@ -156,12 +182,15 @@
     const m = /^#\/(agents|approve|todos|a\/(.+))?$/.exec(location.hash || '#/')
     const next = !m || !m[1] ? { kind: 'home', id: '' } : m[2] ? { kind: 'chat', id: decodeURIComponent(m[2]) } : { kind: m[1], id: '' }
     const changed = next.kind !== view.kind || next.id !== view.id
+    if (changed && ui && view.kind === 'chat' && chats[chatKey(view.id)]) chats[chatKey(view.id)].scroll = ui.msgs.scrollTop
     view = next
     if (!ui) return
     if (changed) {
       version = ''; ui.problem = ''; keys.page = ''
       ui.box.value = drafts[view.id]?.text || ''; ui.grow()
-      ui.msgs.replaceChildren(el('div', 'empty', 'Loading…'))
+      const seen = view.kind === 'chat' && chats[chatKey(view.id)]
+      if (seen) { ui.main.replaceChildren(ui.chat); drawChat(seen.c, seen.scroll) }
+      else ui.msgs.replaceChildren(el('div', 'empty', 'Loading…'))
       ui.list.scrollTop = 0
     }
     draw()
@@ -247,6 +276,8 @@
         ui.avText.textContent = initial(a.agent)
         ui.avDot.className = 'dot ' + a.state
         ui.sub.textContent = [a.project, STATE[a.state], machine].filter(Boolean).join(' · ')
+        ui.agentNote.textContent = a.note || ''
+        ui.agentNote.hidden = !a.note
       }
       return drawComposer()
     }
@@ -365,6 +396,7 @@
     const t = el('span', 'rt'), n = el('span', 'rn')
     n.append(el('b', '', a.agent), el('span', '', a.project), el('time', '', ago(a.updatedAt)))
     t.append(n)
+    if (a.note) t.append(el('span', 'agentnote', a.note))
     let line = '', ask = false
     if (a.question) { line = a.question.questions[0]?.question || ''; ask = true }
     else if (a.permissions && a.permissions.length) { line = 'Allow ' + a.permissions[0].tool + (a.permissions[0].hint ? ' · ' + a.permissions[0].hint : '') + '?'; ask = true }
@@ -632,12 +664,13 @@
     ui.note.textContent = note
     ui.note.hidden = !note
   }
-  function drawChat(c) {
+  function drawChat(c, restore) {
     const first = !version
     const m = ui.msgs
-    const atEnd = first || m.scrollHeight - m.scrollTop - m.clientHeight < 80
-    const top = m.scrollTop
+    const atEnd = restore == null && (first || m.scrollHeight - m.scrollTop - m.clientHeight < 80)
+    const top = restore ?? m.scrollTop
     version = c.version
+    chats[chatKey(view.id)] = { c, scroll: top }
     ui.title.textContent = c.agent
     lastChat = { agentId: view.id, items: c.items }
     m.replaceChildren(...(c.items.length ? c.items.map(i => { const d = el('div', 'm ' + i.role); body(d, i.text); return d }) : [el('div', 'empty', 'No messages yet.')]))
@@ -653,7 +686,7 @@
     try {
       const [a, c, t] = await Promise.all([
         get('/api/agents'),
-        id ? get('/api/chat?agentId=' + encodeURIComponent(id) + '&v=' + encodeURIComponent(version)).catch(e => { if (e.code === 404) return null; throw e }) : undefined,
+        id ? get('/api/chat?agentId=' + encodeURIComponent(id) + '&v=' + encodeURIComponent(version) + (lite ? '&lite=1' : '')).catch(e => { if (e.code === 404) return null; throw e }) : undefined,
         get('/api/todos')
       ])
       if (my !== seq || !ui) return

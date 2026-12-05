@@ -3,6 +3,7 @@ import { journalDir, localDate, readJournalDay } from './butlerJournal'
 import { join } from 'path'
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, readdirSync, symlinkSync, unlinkSync, statSync, lstatSync, fstatSync } from 'fs'
 import { createRemoteView } from './remoteView'
+import { liteItems } from './remoteView/server'
 import { buildAnswers, createQuestionWatch } from './remoteView/questions'
 import { createServer } from 'http'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -973,7 +974,7 @@ const remoteView = createRemoteView({
         const q = r.chatLive ? questionWatch.question(`chat-${r.agentId}`) : undefined
         const perms = r.chatLive ? questionWatch.permissions(`chat-${r.agentId}`).map(({ requestId, tool, hint }) => ({ requestId, tool, hint })) : []
         return {
-          agentId: r.agentId, agent: r.agent, project: r.project, role: r.role, updatedAt: r.updatedAt,
+          agentId: r.agentId, agent: r.agent, project: r.project, role: r.role, note: r.note.slice(0, 200), updatedAt: r.updatedAt,
           state: !r.chatLive ? 'off' as const : w || q || perms.length ? 'needs' as const : r.activity === 'working' ? 'working' as const : 'idle' as const,
           permissions: perms, question: q && { requestId: q.requestId, questions: q.questions }, task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' && !q && !perms.length ? w.text.slice(0, 300) : ''
         }
@@ -1031,13 +1032,14 @@ const remoteView = createRemoteView({
     },
     // Starts the chat when it is off, as a click on it in Hive would.
     send: (agentId, text) => (agentId === 'butler' ? deliverToButler(text) : deliverToAgent(agentId, text)),
-    chat: agentId => {
+    chat: (agentId, lite) => {
       const row = agentId === 'butler' ? { agent: 'Butler' } : butlerRows().find(r => r.agentId === agentId)
       if (!row) return null
       const log = getChatSessionInfo(`chat-${agentId}`)?.logPath || latestChatLogPath(join(DATA_DIR, 'chat-logs'), agentId)
       if (!log || !existsSync(log)) return { agent: row.agent, version: 'none', items: [] }
       const st = statSync(log)
-      return { agent: row.agent, version: createHash('sha256').update(`${log}:${st.size}:${st.mtimeMs}`).digest('hex').slice(0, 16), items: parseChatTail(readLogTailLines(log), 120, 20000) }
+      const items = parseChatTail(readLogTailLines(log), 120, 20000)
+      return { agent: row.agent, version: createHash('sha256').update(`${log}:${st.size}:${st.mtimeMs}:${lite ? 'lite' : 'full'}`).digest('hex').slice(0, 16), items: lite ? liteItems(items) : items }
     }
   }
 })
