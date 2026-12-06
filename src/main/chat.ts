@@ -1687,6 +1687,22 @@ export function listLiveChatAgentIds(): string[] {
 }
 
 /** Read-only view of one chat session for the butler API. */
+/**
+ * Context used (percent) of a live chat, from the same reader smart-resume
+ * uses. Remote View polls every few seconds, so a reading is reused for 15s.
+ */
+const ctxPctCache = new Map<string, { at: number; pct: number | undefined }>()
+export function getChatContextPct(id: string): number | undefined {
+  const session = sessions.get(id)
+  if (!session?.claudeSid) return undefined
+  const hit = ctxPctCache.get(id)
+  if (hit && Date.now() - hit.at < 15_000) return hit.pct
+  const r = readContextPctFromJsonl(session.cwd, session.claudeSid)
+  const pct = r == null ? undefined : Math.round(r * 100)
+  ctxPctCache.set(id, { at: Date.now(), pct })
+  return pct
+}
+
 export function getChatSessionInfo(id: string): { live: boolean; activity?: string; logPath: string } | null {
   const session = sessions.get(id)
   if (!session) return null

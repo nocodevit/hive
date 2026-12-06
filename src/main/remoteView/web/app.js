@@ -60,7 +60,7 @@
     if (days < 7) return at.toLocaleDateString([], { weekday: 'short' })
     return at.toLocaleDateString([], { month: 'short', day: 'numeric' })
   }
-  const WHY = { replies_off: 'Control is off in Hive settings.', no_session: 'Could not start this chat. Is Hive open on the Mac?', already_answered: 'This was already answered.', bad_answer: 'Answer every question.', no_such_agent: 'This agent is gone.', not_pending: 'This was already handled.', in_progress: 'Still working on it…', no_executor: 'Hive cannot do this one yet.', bad_request: 'Check what you typed.' }
+  const WHY = { replies_off: 'Control is off in Hive settings.', no_session: 'Could not start this chat. Is Hive open on the Mac?', already_answered: 'This was already answered.', bad_answer: 'Answer every question.', no_such_agent: 'This agent is gone.', not_pending: 'This was already handled.', in_progress: 'Still working on it…', no_executor: 'Hive cannot do this one yet.', bad_request: 'Check what you typed.', busy: 'It is working. Compact when it stops.', not_found: 'This agent is gone.' }
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('')
   // POST to Hive; resolves to '' when done, null when unpaired, else the text to show.
   async function post(path, payload, ms) {
@@ -120,6 +120,25 @@
     switches.push(b)
     return b
   }
+  // Context used; the tier comes from Hive (its Compact button rule).
+  const ctxTier = a => (a.ctxTier && a.ctxTier !== 'normal' ? ' ' + a.ctxTier : '')
+  function ctxChip(a) {
+    const c = el('span', 'ctx' + ctxTier(a), a.ctx + '%')
+    c.title = 'Context used'
+    c.setAttribute('aria-label', 'Context ' + a.ctx + '% used')
+    return c
+  }
+  async function compact() {
+    const a = agents.find(x => x.agentId === view.id)
+    if (!a || a.compacting) return
+    if (!confirm('Compact ' + a.agent + '? It summarizes the chat to free context and takes a few minutes.')) return
+    ui.compact.disabled = true
+    const err = await post('/api/compact', { agentId: a.agentId })
+    if (err === null || !ui) return
+    if (!err) a.compacting = true
+    ui.problem = err
+    drawPage(); void tick()
+  }
   const paintLite = () => { for (const b of switches) b.setAttribute('aria-checked', String(lite)) }
 
   // ── Shell: header, left menu (wide), tab bar (phone) ───────────────────
@@ -148,7 +167,10 @@
     av.append(avText, avDot)
     const tbox = el('div', 'chattitle'), title = el('div', 'name'), sub = el('div', 'sub'), agentNote = el('div', 'agentnote')
     agentNote.hidden = true
-    tbox.append(title, sub, agentNote); head.append(back, av, tbox, liteSwitch())
+    tbox.append(title, sub, agentNote)
+    const compactBtn = el('button', 'compact'); compactBtn.type = 'button'; compactBtn.hidden = true
+    compactBtn.onclick = () => void compact()
+    head.append(back, av, tbox, compactBtn, liteSwitch())
     const card = el('div', 'chatcard')
     const msgs = el('div', 'msgs')
     const sheet = el('div', 'sheet'); sheet.hidden = true
@@ -172,7 +194,7 @@
     const stale = el('div', 'stale', 'Cannot reach Hive. Is the Mac awake and Hive open?'); stale.hidden = true; stale.setAttribute('role', 'alert')
     const toast = el('div', 'toast'); toast.hidden = true; toast.setAttribute('role', 'status')
     root.replaceChildren(top, stale, shell, tabs, toast)
-    ui = { toast, big, live, macName, status, stale, side, main, tabs, list, chat, avText, avDot, title, sub, agentNote, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
+    ui = { toast, big, live, macName, status, stale, side, main, tabs, list, chat, avText, avDot, title, sub, agentNote, compact: compactBtn, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
     keys.side = keys.page = keys.tabs = ''
     paintLite()
   }
@@ -278,6 +300,12 @@
         ui.sub.textContent = [a.project, STATE[a.state], machine].filter(Boolean).join(' · ')
         ui.agentNote.textContent = a.note || ''
         ui.agentNote.hidden = !a.note
+        const c = ui.compact, known = typeof a.ctx === 'number'
+        c.hidden = !known && !a.compacting
+        c.className = 'compact' + (known ? ctxTier(a) : '')
+        c.disabled = !replies || a.state === 'off' || !!a.compacting
+        c.replaceChildren(a.compacting ? el('span', '', 'Compacting…') : known ? el('b', '', a.ctx + '%') : '', a.compacting ? '' : el('span', 'cw', 'Compact'))
+        c.setAttribute('aria-label', a.compacting ? 'Compacting' : 'Context ' + a.ctx + '% used. Compact')
       }
       return drawComposer()
     }
@@ -394,7 +422,10 @@
     const b = el('button', 'row' + (own ? ' card' : ''))
     const v = el('span', 'av'); v.append(el('span', '', initial(a.agent)), dot(a.state))
     const t = el('span', 'rt'), n = el('span', 'rn')
-    n.append(el('b', '', a.agent), el('span', '', a.project), el('time', '', ago(a.updatedAt)))
+    n.append(el('b', '', a.agent), el('span', '', a.project))
+    if (a.compacting) n.append(el('span', 'ctx', 'Compacting…'))
+    else if (typeof a.ctx === 'number') n.append(ctxChip(a))
+    n.append(el('time', '', ago(a.updatedAt)))
     t.append(n)
     if (a.note) t.append(el('span', 'agentnote', a.note))
     let line = '', ask = false

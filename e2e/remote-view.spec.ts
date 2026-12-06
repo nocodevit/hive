@@ -205,6 +205,33 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await expect(main.getByText('Step one')).toBeVisible({ timeout: 10000 })
   await phone.getByRole('button', { name: 'Back to agents' }).click()
 
+  // Context used (Hive's own reading and tier) shows on the row and the chat head; Compact asks first, then posts.
+  let a1State = 'off'
+  await phone.route('**/api/agents', async route => {
+    const j = await (await route.fetch()).json()
+    for (const a of j.agents) if (a.agentId === 'a1') Object.assign(a, { ctx: 82, ctxTier: 'urgent', state: a1State })
+    await route.fulfill({ json: j })
+  })
+  await tabs.getByRole('link', { name: /Agents/ }).click()
+  await expect(phone.getByRole('button', { name: /Alice/ }).getByLabel('Context 82% used')).toBeVisible({ timeout: 10000 })
+  await phone.getByRole('button', { name: /Alice/ }).click()
+  const compactBtn = phone.getByRole('region', { name: 'Chat' }).getByRole('button', { name: 'Context 82% used. Compact' })
+  await expect(compactBtn).toBeDisabled({ timeout: 10000 })
+  a1State = 'idle'
+  await expect(compactBtn).toBeEnabled({ timeout: 10000 })
+  const compacts: unknown[] = []
+  await phone.route('**/api/compact', async route => { compacts.push(route.request().postDataJSON()); await route.fulfill({ json: { ok: true } }) })
+  phone.once('dialog', d => void d.dismiss())
+  await compactBtn.click()
+  expect(compacts).toEqual([])
+  phone.once('dialog', d => void d.accept())
+  await compactBtn.click()
+  await expect.poll(() => compacts).toEqual([{ agentId: 'a1' }])
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'ctx.png') })
+  await phone.unroute('**/api/compact')
+  await phone.unroute('**/api/agents')
+  await phone.getByRole('button', { name: 'Back to agents' }).click()
+
   // Todos from the phone: add one, tick it done.
   await tabs.getByRole('link', { name: /Todos/ }).click()
   await phone.getByLabel('New todo').fill('Renew the domain')

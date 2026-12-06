@@ -4,6 +4,7 @@ import { join } from 'path'
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, readdirSync, symlinkSync, unlinkSync, statSync, lstatSync, fstatSync } from 'fs'
 import { createRemoteView } from './remoteView'
 import { liteItems } from './remoteView/server'
+import { selectCompactBtnTier } from '../shared/context-size'
 import { buildAnswers, createQuestionWatch } from './remoteView/questions'
 import { createServer } from 'http'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -195,7 +196,7 @@ import { findTaskGroupForAgentInData, findAgentCwd, formatHiveMessage } from './
 import { isSubagentActiveForCwd } from './subagent-activity'
 import { patternForAllowRule } from './permission-rule-format'
 import { generateReportScript } from './utils'
-import { registerChatIpc, killAllChatChildren, listLiveChatAgentIds, getChatSessionInfo, sendExternalUserMessage, chatEventBus, stopChat, interruptSession, respondPermission } from './chat'
+import { registerChatIpc, killAllChatChildren, listLiveChatAgentIds, getChatSessionInfo, sendExternalUserMessage, chatEventBus, stopChat, interruptSession, respondPermission, compactSession, getChatContextPct } from './chat'
 import type { getPrevSessionInfo } from './chat-recent-sessions'
 import { prevSessionInfo } from './sessionInfo'
 import { createSpeechLineHandler, startSpeechHelper, resolveUtterance, buildVocabPrompt, pickModel } from './voiceTranscribe'
@@ -960,6 +961,9 @@ const settleCard = (chatId: string, requestId: string) => {
 chatEventBus.on('event', ({ sessionId, event }: { sessionId: string; event: unknown }) => questionWatch.onEvent(sessionId, event))
 chatEventBus.on('answered', ({ sessionId, requestId }: { sessionId: string; requestId: string }) => questionWatch.closed(sessionId, requestId))
 // Remote view (remoteView/): a page for the owner's phone or other Mac, over Tailscale.
+const remoteCompacting = new Set<string>()
+const ctxOf = (pct: number | undefined) => (pct == null ? {} : { ctx: pct, ctxTier: selectCompactBtnTier(pct) })
+
 const remoteView = createRemoteView({
   dataDir: DATA_DIR,
   tailscale: !process.env.HIVE_DATA_DIR,
@@ -976,7 +980,7 @@ const remoteView = createRemoteView({
         return {
           agentId: r.agentId, agent: r.agent, project: r.project, role: r.role, note: r.note.slice(0, 200), updatedAt: r.updatedAt,
           state: !r.chatLive ? 'off' as const : w || q || perms.length ? 'needs' as const : r.activity === 'working' ? 'working' as const : 'idle' as const,
-          permissions: perms, question: q && { requestId: q.requestId, questions: q.questions }, task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' && !q && !perms.length ? w.text.slice(0, 300) : ''
+          permissions: perms, ...ctxOf(r.chatLive ? getChatContextPct(`chat-${r.agentId}`) : undefined), compacting: remoteCompacting.has(r.agentId) || undefined, question: q && { requestId: q.requestId, questions: q.questions }, task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' && !q && !perms.length ? w.text.slice(0, 300) : ''
         }
       })]
     },
@@ -1031,6 +1035,16 @@ const remoteView = createRemoteView({
       return todos.setStatus(id, done ? 'done' : 'open', 'owner') ? { ok: true } : { ok: false, error: 'not_pending' }
     },
     // Starts the chat when it is off, as a click on it in Hive would.
+    compact: agentId => {
+      const row = butlerRows().find(r => r.agentId === agentId)
+      if (!row) return { ok: false, error: 'not_found' }
+      if (!row.chatLive) return { ok: false, error: 'no_session' }
+      if (remoteCompacting.has(agentId)) return { ok: true }
+      if (row.activity === 'working') return { ok: false, error: 'busy' }
+      remoteCompacting.add(agentId)
+      void compactSession(`chat-${agentId}`).catch(() => {}).finally(() => remoteCompacting.delete(agentId))
+      return { ok: true }
+    },
     send: (agentId, text) => (agentId === 'butler' ? deliverToButler(text) : deliverToAgent(agentId, text)),
     chat: (agentId, lite) => {
       const row = agentId === 'butler' ? { agent: 'Butler' } : butlerRows().find(r => r.agentId === agentId)

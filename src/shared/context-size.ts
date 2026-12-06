@@ -106,3 +106,17 @@ export function contextTokensFromResultUsage(usage: unknown): number {
   if (!Array.isArray(its) || its.length === 0) return 0
   return perRequestContextTokens(its[its.length - 1])
 }
+
+export type CompactBtnTier = 'normal' | 'warn' | 'urgent'
+
+/**
+ * Tier for the always-on Compact button in the action toolbar.
+ * Different (lower) thresholds than the nag banner: 60% triggers a
+ * Zest border + `(⚠ X%)` suffix on the label, 80% escalates to
+ * Sriracha (matching the nag banner's urgent color).
+ */
+export function selectCompactBtnTier(pct: number): CompactBtnTier {
+  if (pct >= 80) return 'urgent'
+  if (pct >= 60) return 'warn'
+  return 'normal'
+}

@@ -2,7 +2,7 @@
 :root {
   --canvas:#f0eaff; --bg:#faf5ff; --card:#ffffff; --tert:#f5f0ff; --hover:#ede9fe;
   --ink:#1e1b4b; --ink2:#4c1d95; --muted:#6b5b95; --accent:#7c3aed; --accent-deep:#7c3aed; --on:#ffffff;
-  --working:#16a34a; --waiting:#0284c7; --done:#94a3b8; --idle:#7c3aed; --danger:#e11d48;
+  --working:#16a34a; --waiting:#0284c7; --done:#94a3b8; --idle:#7c3aed; --danger:#e11d48; --warn:#b45309;
   --shadow:0 1px 2px rgba(30,27,46,.04), 0 6px 20px rgba(30,27,46,.05);
   --glow:0 0 0 1px rgba(124,58,237,.25), 0 0 12px rgba(124,58,237,.22);
   --bar:rgba(240,234,255,.86);
@@ -14,7 +14,7 @@
 @media (prefers-color-scheme: dark) { :root {
   --canvas:#150e24; --bg:#0f0a1a; --card:#1a1128; --tert:#231838; --hover:#2d1f48;
   --ink:#f4f0ff; --ink2:#dcc8ff; --muted:#9888c0; --accent:#c4a0ff; --accent-deep:#9b6fff; --on:#ffffff;
-  --working:#5cff90; --waiting:#38bdf8; --done:#7888a0; --idle:#c4a0ff; --danger:#ff5a7c;
+  --working:#5cff90; --waiting:#38bdf8; --done:#7888a0; --idle:#c4a0ff; --danger:#ff5a7c; --warn:#fbbf24;
   --shadow:0 1px 2px rgba(0,0,0,.4), 0 6px 20px rgba(0,0,0,.25);
   --glow:0 0 0 1px rgba(196,160,255,.35), 0 0 14px rgba(196,160,255,.38);
   --bar:rgba(21,14,36,.86);
@@ -247,4 +247,14 @@ body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
 @media (prefers-reduced-motion: reduce) { .lite .knob, .lite .knob::after { transition:none } }
 .agentnote { width:fit-content; max-width:100%; margin-top:3px; padding:1px 7px; border-radius:6px; background:var(--tert); color:var(--ink2); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .chattitle { flex:1 }
+/* Context used (list chip + chat head Compact button): 60% warn, 80% urgent */
+.ctx { flex:none !important; font:600 11px var(--mono); color:var(--muted); padding:1px 6px; border-radius:6px; background:var(--tert) }
+.ctx.warn, .compact.warn b { color:var(--warn) }
+.ctx.urgent, .compact.urgent b { color:var(--danger) }
+.compact { flex:none; min-height:44px; display:inline-flex; align-items:center; gap:5px; padding:0 10px; border-radius:10px; font:600 12px var(--body); color:var(--ink2); background:var(--tert) }
+.compact b { font:600 12px var(--mono) }
+.compact.warn { box-shadow:inset 0 0 0 1px var(--warn) }
+.compact.urgent { box-shadow:inset 0 0 0 1px var(--danger) }
+.compact:disabled { opacity:.6 }
+@media (max-width: 380px) { .compact .cw { display:none } }
 .top .mac { flex:1 }
