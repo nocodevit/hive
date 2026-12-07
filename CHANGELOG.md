@@ -7,6 +7,19 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.47.0] — 2026-12-07
+
+##### Update without being at the Mac
+- **`./hive update`** installs the newest Hive and restarts it. No clicks needed; if Hive is already newest it says so.
+- **Update from your phone.** Remote View has an Update button in the top bar (when control is on). It asks first.
+- **Chats come back after an update.** Hive resumes the chats that were open, without the "Resume where you left off?" prompt. This also applies to Install & Restart in the update window.
+- **`./hive --help`** now lists every command with its usage.
+
+##### Search
+- **Find a project or agent fast.** A search box at the top of the left sidebar, in Hive and in Remote View (on a phone: the Agents page). Type part of a project or agent name; Chinese works too. Esc clears.
+
+---
+
 ## [2.46.2] — 2026-12-07
 
 ##### Remote View
