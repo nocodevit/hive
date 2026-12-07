@@ -43,7 +43,9 @@ a { color:inherit; text-decoration:none }
 .logo.big { width:52px; height:52px; border-radius:14px; font-size:24px; margin:0 auto 12px }
 .mac { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); min-width:0 }
 .mac b { color:var(--ink2); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.mac code { display:none; font:12px var(--mono); color:var(--muted); margin-left:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.macpill { display:inline-flex; align-items:center; gap:8px; min-width:0; padding:5px 12px; border-radius:999px; background:var(--card); box-shadow:var(--shadow) }
+.macpill .mode { flex:none; color:var(--muted) }
+.macpill .mode::before { content:'·'; margin-right:8px }
 .status { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0) }
 .live { width:8px; height:8px; border-radius:50%; background:var(--done); flex:none }
 .live.on { background:var(--working) } .live.down { background:var(--danger) }
@@ -191,7 +193,7 @@ button.row:hover { background:var(--hover) }
   .top { display:flex; align-items:center; gap:16px; padding:12px 20px; min-height:56px }
   body.in-chat .top { display:flex }
   .brand { display:flex }
-  .mac code { display:inline }
+  .chathead .lite { display:none }
   .big { display:none }
   .stale { margin:0 10px 8px }
   .tabs, body.in-chat .tabs { display:none }
@@ -200,7 +202,7 @@ button.row:hover { background:var(--hover) }
   .side .label { margin:18px 10px 4px }
   .ni { display:flex; align-items:center; gap:10px; min-height:38px; padding:4px 10px; border-radius:8px; color:var(--ink2); font-size:13px }
   .ni:hover { background:var(--hover) }
-  .ni[aria-current="page"] { background:var(--hover); color:var(--ink); font-weight:600 }
+  .ni[aria-current="page"] { background:color-mix(in srgb, var(--accent) 14%, var(--card)); color:var(--ink); font-weight:600; box-shadow:inset 3px 0 0 var(--accent), var(--shadow) }
   .ni .ic { width:16px; height:16px }
   .nl { flex:1; min-width:0; display:flex; align-items:baseline; gap:6px }
   .nn { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }

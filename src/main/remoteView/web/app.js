@@ -146,9 +146,11 @@
     switches.length = 0
     const top = el('header', 'top')
     const brand = el('a', 'brand'); brand.href = '#/'; brand.setAttribute('aria-label', 'Hive home'); brand.append(el('span', 'logo', 'H'), el('span', '', 'Hive'))
-    const mac = el('div', 'mac'), live = el('i', 'live'), macName = el('b', '', '…'), host = el('code', '', location.host), status = el('span', 'status', 'Connecting')
+    const mac = el('div', 'mac'), pill = el('span', 'macpill'), live = el('i', 'live'), macName = el('b', '', '…'), mode = el('span', 'mode', 'Controlling'), status = el('span', 'status', 'Connecting')
+    pill.title = location.host
     status.setAttribute('role', 'status')
-    mac.append(live, el('span', '', 'Controlling'), macName, host, status, liteSwitch())
+    pill.append(live, macName, mode, status)
+    mac.append(pill, liteSwitch())
     const big = el('h1', 'big', 'Hive')
     top.append(brand, mac, big)
 
@@ -297,7 +299,7 @@
         ui.title.textContent = a.agent
         ui.avText.textContent = initial(a.agent)
         ui.avDot.className = 'dot ' + a.state
-        ui.sub.textContent = [a.project, STATE[a.state], machine].filter(Boolean).join(' · ')
+        ui.sub.textContent = [a.project, STATE[a.state]].filter(Boolean).join(' · ')
         ui.agentNote.textContent = a.note || ''
         ui.agentNote.hidden = !a.note
         const c = ui.compact, known = typeof a.ctx === 'number'
