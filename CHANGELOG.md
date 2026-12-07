@@ -7,6 +7,20 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.46.2] — 2026-12-07
+
+##### Remote View
+- **Chats open at once.** A chat you have seen opens right away where you left it, then fills in what is new.
+- **Light mode.** A Light switch shows only your messages and each final answer, no tool steps. Your phone remembers it.
+- **Agent notes.** The note you gave an agent in Hive shows in the list and at the top of its chat.
+- **Context used.** Each agent shows how much context it has used, colored as in Hive. Compact frees it from the chat's top bar.
+
+##### Fixes
+- **Small phones.** Cards stay inside the screen. Back, Send and Reopen are easier to tap.
+- **Wide screens.** The agent you have open is marked in the left menu. The Mac's name shows once, in a clearer top bar.
+
+---
+
 ## [2.46.1] — 2026-12-04
 
 ##### Remote View
