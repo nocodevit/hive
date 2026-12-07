@@ -159,6 +159,9 @@
 
     const shell = el('div', 'shell')
     const side = el('nav', 'side'); side.setAttribute('aria-label', 'Menu')
+    const sideSearch = searchBox('side'), sideList = el('div', 'sidelist')
+    side.append(sideSearch, sideList)
+    const agentSearch = searchBox('page')
     const main = el('main', 'page')
     shell.append(side, main)
     const tabs = el('nav', 'tabs'); tabs.setAttribute('aria-label', 'Tabs')
@@ -199,7 +202,7 @@
     const stale = el('div', 'stale', 'Cannot reach Hive. Is the Mac awake and Hive open?'); stale.hidden = true; stale.setAttribute('role', 'alert')
     const toast = el('div', 'toast'); toast.hidden = true; toast.setAttribute('role', 'status')
     root.replaceChildren(top, stale, shell, tabs, toast)
-    ui = { toast, big, live, macName, upd, status, stale, side, main, tabs, list, chat, avText, avDot, title, sub, agentNote, compact: compactBtn, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
+    ui = { toast, big, live, macName, upd, status, stale, side, sideSearch, sideList, agentSearch, main, tabs, list, chat, avText, avDot, title, sub, agentNote, compact: compactBtn, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
     keys.side = keys.page = keys.tabs = ''
     paintLite()
   }
@@ -230,7 +233,30 @@
   const needCount = () => agents.filter(a => a.state === 'needs').length
   const openTodos = () => todos.filter(t => t.status === 'open')
   const butlerRow = () => agents.find(a => a.agentId === 'butler')
-  const others = state => agents.filter(a => a.state === state && a.agentId !== 'butler').sort((a, b) => b.updatedAt - a.updatedAt)
+  // Search (left menu and the phone Agents page): Hive's own rule, served as /search.js.
+  let query = ''
+  const shown = () => {
+    if (!query) return null
+    const names = [...new Set(agents.map(a => a.project || ''))]
+    return window.hiveSearchTree(query, names.map(n => ({ id: n, name: n })), agents.map(a => ({ id: a.agentId, name: a.agent, projectId: a.project || '' })))
+  }
+  const visibleAgents = () => { const s = shown(); return s ? agents.filter(a => s.agents.has(a.agentId)) : agents }
+  const others = (state, list = agents) => list.filter(a => a.state === state && a.agentId !== 'butler').sort((a, b) => b.updatedAt - a.updatedAt)
+  function searchBox(where) {
+    const i = el('input', 'search'); i.type = 'search'; i.placeholder = 'Search projects or agents'; i.setAttribute('aria-label', 'Search projects or agents')
+    i.autocomplete = 'off'; i.spellcheck = false
+    i.oninput = () => { if (i.isComposing) return; setQuery(i.value) }
+    i.addEventListener('compositionend', () => setQuery(i.value))
+    i.onkeydown = e => { if (e.key === 'Escape' && i.value) { e.preventDefault(); i.value = ''; setQuery('') } }
+    i.dataset.where = where
+    return i
+  }
+  function setQuery(q) {
+    query = q
+    for (const i of [ui.sideSearch, ui.agentSearch]) if (i.value !== q) i.value = q
+    keys.side = ''; keys.page = ''
+    drawSide(); drawPage(true)
+  }
 
   function drawTop() {
     const name = machine || 'Mac'
@@ -253,7 +279,7 @@
     return a
   }
   function drawSide() {
-    const key = JSON.stringify([agents.map(a => [a.agentId, a.agent, a.project, a.state]), approvals.length, openTodos().length, view])
+    const key = JSON.stringify([agents.map(a => [a.agentId, a.agent, a.project, a.state]), approvals.length, openTodos().length, view, query])
     if (key === keys.side) return
     keys.side = key
     const cur = (k, id) => view.kind === k && (!id || view.id === id)
@@ -262,17 +288,19 @@
       navLink('#/approve', 'Approve', { icon: 'approve', count: approvals.length, hot: true, current: cur('approve') }),
       navLink('#/todos', 'Todos', { icon: 'todo', count: openTodos().length, current: cur('todos') })
     ]
-    const b = butlerRow()
-    if (b) out.push(navLink(agentHash('butler'), 'Butler', { icon: 'butler', sub: STATE[b.state], current: cur('chat', 'butler') }))
+    const b = butlerRow(), s = shown()
+    if (b && (!s || s.agents.has('butler'))) out.push(navLink(agentHash('butler'), 'Butler', { icon: 'butler', sub: STATE[b.state], current: cur('chat', 'butler') }))
+    const vis = visibleAgents()
     for (const [state, text] of GROUPS) {
-      const rows = others(state)
+      const rows = others(state, vis)
       if (!rows.length) continue
       out.push(el('div', 'label', text + ' · ' + rows.length))
       for (const a of rows) out.push(navLink(agentHash(a.agentId), a.agent, { agent: a, sub: a.project, current: cur('chat', a.agentId) }))
     }
-    const keep = ui.side.scrollTop
-    ui.side.replaceChildren(...out)
-    ui.side.scrollTop = keep
+    if (s && !s.agents.size) out.push(el('div', 'nomatch', 'No project or agent matches.'))
+    const keep = ui.sideList.scrollTop
+    ui.sideList.replaceChildren(...out)
+    ui.sideList.scrollTop = keep
   }
   function drawTabs() {
     const key = JSON.stringify([view, needCount(), approvals.length])
@@ -294,7 +322,7 @@
     )
   }
 
-  function drawPage() {
+  function drawPage(searching) {
     if (view.kind === 'chat') {
       if (ui.main.firstChild !== ui.chat) ui.main.replaceChildren(ui.chat)
       const a = agents.find(x => x.agentId === view.id)
@@ -314,16 +342,19 @@
       }
       return drawComposer()
     }
-    const key = JSON.stringify([view.kind, showDone, agents, approvals, view.kind === 'approve' ? closed : 0, view.kind === 'todos' ? todos : 0, replies, busy, errs, Math.floor(Date.now() / 60000)])
+    const key = JSON.stringify([view.kind, showDone, query, agents, approvals, view.kind === 'approve' ? closed : 0, view.kind === 'todos' ? todos : 0, replies, busy, errs, Math.floor(Date.now() / 60000)])
     if (key === keys.page && ui.main.firstChild === ui.list) return
     // Never rebuild under the owner's typing.
-    if (ui.main.firstChild === ui.list && ui.list.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return
+    const typingSearch = document.activeElement === ui.agentSearch
+    if (!searching && !typingSearch && ui.main.firstChild === ui.list && ui.list.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return
     keys.page = key
     const keep = ui.list.scrollTop
     const out = view.kind === 'approve' ? approvePage() : view.kind === 'todos' ? todosPage() : view.kind === 'agents' ? agentsPage() : homePage()
+    const caret = typingSearch ? ui.agentSearch.selectionStart : null
     ui.list.replaceChildren(...out)
     if (ui.main.firstChild !== ui.list) ui.main.replaceChildren(ui.list)
     ui.list.scrollTop = keep
+    if (typingSearch && document.activeElement !== ui.agentSearch) { ui.agentSearch.focus(); ui.agentSearch.setSelectionRange(caret, caret) }
   }
   const pageHead = (title, sub) => { const h = el('div', 'pagehead'); h.append(el('h2', '', title), el('span', '', sub)); return h }
   const label = (text, link) => { const l = el('div', 'label', text); if (link) { const a = el('a', '', link[0]); a.href = link[1]; l.append(a) } return l }
@@ -359,11 +390,12 @@
     return out
   }
   function agentsPage() {
-    const out = [pageHead('Agents', agents.length + ' agents')]
-    const b = butlerRow()
-    if (b) { out.push(label('Assistant')); const c = el('div', 'card rows'); c.append(agentRow(b)); out.push(c) }
+    const out = [pageHead('Agents', agents.length + ' agents'), ui.agentSearch]
+    const b = butlerRow(), s = shown()
+    if (b && (!s || s.agents.has('butler'))) { out.push(label('Assistant')); const c = el('div', 'card rows'); c.append(agentRow(b)); out.push(c) }
+    const vis = visibleAgents()
     for (const [state, text] of GROUPS) {
-      const rows = others(state)
+      const rows = others(state, vis)
       if (!rows.length) continue
       out.push(label(text + ' · ' + rows.length))
       const c = el('div', 'card rows')
@@ -371,6 +403,7 @@
       out.push(c)
     }
     if (!agents.length) out.push(el('div', 'card empty', 'No agents yet.'))
+    else if (s && !s.agents.size) out.push(el('div', 'card empty', 'No project or agent matches.'))
     return out
   }
   const dismissText = kind => kind === 'email.decide' ? '✕' : kind === 'dispatch.assign' ? 'Cancel' : 'Dismiss'

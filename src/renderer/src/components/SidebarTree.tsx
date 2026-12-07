@@ -4,6 +4,7 @@ import { AvatarPreview } from './AvatarEditor'
 import { NoteTag } from '../noteTag'
 import { formatTimeSince } from '../timeSince'
 import type { ProjectListState } from '../projectListState'
+import { searchTree } from '../../../shared/sidebar-search'
 
 const OPEN_KEY = 'hive.sidebar.open'
 const ROLE_ICON: Record<string, string> = { manager: '👑', worker: '🔧', qa: '🛡️' }
@@ -73,8 +74,11 @@ export function SidebarTree(p: SidebarTreeProps) {
   const [openMap, setOpenMap] = useState<Record<string, boolean>>(readOpen)
   const [dragAgentId, setDragAgentId] = useState<string | null>(null)
 
-  const agentsOf = (pid: string) => p.agents.filter(a => a.projectId === pid).sort((a, b) => (a.order || 0) - (b.order || 0))
-  const isOpen = (pid: string) => openMap[pid] ?? defaultOpen(agentsOf(pid), pid === p.selectedProjectId)
+  const [query, setQuery] = useState('')
+  // Same rule as Remote View's search (shared/sidebar-search). While searching, matching projects open.
+  const found = searchTree(query, p.projects, p.agents)
+  const agentsOf = (pid: string) => p.agents.filter(a => a.projectId === pid && (!found || found.agents.has(a.id))).sort((a, b) => (a.order || 0) - (b.order || 0))
+  const isOpen = (pid: string) => found ? true : openMap[pid] ?? defaultOpen(agentsOf(pid), pid === p.selectedProjectId)
   const setOpen = (pid: string, v: boolean) => setOpenMap(m => { const n = { ...m, [pid]: v }; writeOpen(n); return n })
 
   const groups = [...new Set(p.projects.map(pr => pr.group || ''))]
@@ -303,11 +307,26 @@ export function SidebarTree(p: SidebarTreeProps) {
           className="ml-auto w-6 h-6 rounded-md flex items-center justify-center hover:bg-bg-hover hover:text-text-primary cursor-pointer"><Plus /></button>
       </div>
 
+      <div className="relative px-0.5 pb-1.5">
+        <input type="search" value={query} aria-label="Search projects or agents" placeholder="Search projects or agents"
+          onChange={e => setQuery(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }}
+          className="w-full h-8 px-3 pr-7 rounded-[10px] bg-bg-secondary/70 border border-border text-text-primary text-[12.5px] placeholder:text-text-muted focus:outline-none focus:border-accent/40 transition-colors [&::-webkit-search-cancel-button]:hidden" />
+        {query && (
+          <button onClick={() => setQuery('')} aria-label="Clear search"
+            className="absolute right-2.5 top-[15px] -translate-y-1/2 text-text-muted hover:text-text-primary cursor-pointer">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+          </button>
+        )}
+      </div>
+
       <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 pb-1">
+        {found && found.projects.size === 0 && <p className="text-xs text-text-muted text-center py-6">No project or agent matches</p>}
         {groups.map(grp => {
-          const grpProjects = p.projects.filter(x => (x.group || '') === grp)
+          const grpProjects = p.projects.filter(x => (x.group || '') === grp && (!found || found.projects.has(x.id)))
           if (!grp) return grpProjects.map(renderProject)
-          const collapsed = p.collapsedGroups.has(grp)
+          if (found && !grpProjects.length) return null
+          const collapsed = !found && p.collapsedGroups.has(grp)
           return (
             <div key={grp} className="mt-1.5"
               onDragOver={e => e.preventDefault()}

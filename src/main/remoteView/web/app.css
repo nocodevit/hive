@@ -194,6 +194,7 @@ button.row:hover { background:var(--hover) }
   body.in-chat .top { display:flex }
   .brand { display:flex }
   .chathead .lite { display:none }
+  .list > .search { display:none }
   .big { display:none }
   .stale { margin:0 10px 8px }
   .tabs, body.in-chat .tabs { display:none }
@@ -249,6 +250,11 @@ body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
 @media (prefers-reduced-motion: reduce) { .lite .knob, .lite .knob::after { transition:none } }
 .agentnote { width:fit-content; max-width:100%; margin-top:3px; padding:1px 7px; border-radius:6px; background:var(--tert); color:var(--ink2); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .chattitle { flex:1 }
+.search { display:block; width:100%; min-height:44px; margin:4px 0 8px; padding:0 14px; border:0; border-radius:12px; background:var(--card); box-shadow:var(--shadow); color:var(--ink); font:400 15px var(--body); outline:none }
+.search::placeholder { color:var(--muted) }
+.search:focus-visible { box-shadow:0 0 0 2px var(--accent) }
+.side .search { min-height:36px; font-size:13px; margin:0 0 6px }
+.nomatch { padding:10px; color:var(--muted); font-size:13px }
 .upd { flex:none; margin-left:auto; min-height:36px; padding:0 12px; border-radius:999px; background:var(--card); box-shadow:var(--shadow); color:var(--ink2); font:600 12px var(--body) }
 .upd:disabled { opacity:.6 }
 .upd + .lite { margin-left:0 }

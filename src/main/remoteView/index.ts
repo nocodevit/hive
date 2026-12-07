@@ -7,12 +7,14 @@ import js from './web/app.js?raw'
 import css from './web/app.css?raw'
 import manifest from './web/manifest.webmanifest?raw'
 import icon from './web/icon.png?inline'
+import { searchScript } from '../../shared/sidebar-search'
 
 export const REMOTE_VIEW_PORT = Number(process.env.HIVE_REMOTE_VIEW_PORT) || 17741
 
 const FILES = {
   '/': { type: 'text/html; charset=utf-8', body: html },
   '/app.js': { type: 'text/javascript; charset=utf-8', body: js },
+  '/search.js': { type: 'text/javascript; charset=utf-8', body: searchScript() },
   '/app.css': { type: 'text/css; charset=utf-8', body: css },
   '/manifest.webmanifest': { type: 'application/manifest+json', body: manifest },
   '/icon.png': { type: 'image/png', body: Buffer.from(icon.slice(icon.indexOf(',') + 1), 'base64') }
