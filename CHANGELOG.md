@@ -7,6 +7,20 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.47.0](https://github.com/nocodevit/hive/compare/v2.46.1...v2.47.0) (2026-12-07)
+
+
+### Features
+
+* **remote-view:** chats open at once, light mode, agent notes ([#59](https://github.com/nocodevit/hive/issues/59)) ([fbb6b8d](https://github.com/nocodevit/hive/commit/fbb6b8d6238c10d20fc8c1a2a43ba1821e2ab25d))
+* **remote-view:** context used and Compact on the phone ([70adbc5](https://github.com/nocodevit/hive/commit/70adbc5698f353502acb2912c5bf0a1c8795201b))
+
+
+### Bug Fixes
+
+* **remote-view:** cards stay inside small phones; bigger back, send and Reopen ([6fc283a](https://github.com/nocodevit/hive/commit/6fc283a91fb0d3a85736405419564ca94e823676))
+* **remote-view:** selected agent shows in the menu, no Mac name per chat, clearer top bar ([bd0263a](https://github.com/nocodevit/hive/commit/bd0263a7596d841e2ec8726ac2d92b0c693b0886))
+
 ## [2.46.2] — 2026-12-07
 
 ##### Remote View
