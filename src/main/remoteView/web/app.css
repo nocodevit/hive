@@ -249,6 +249,9 @@ body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
 @media (prefers-reduced-motion: reduce) { .lite .knob, .lite .knob::after { transition:none } }
 .agentnote { width:fit-content; max-width:100%; margin-top:3px; padding:1px 7px; border-radius:6px; background:var(--tert); color:var(--ink2); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .chattitle { flex:1 }
+.upd { flex:none; margin-left:auto; min-height:36px; padding:0 12px; border-radius:999px; background:var(--card); box-shadow:var(--shadow); color:var(--ink2); font:600 12px var(--body) }
+.upd:disabled { opacity:.6 }
+.upd + .lite { margin-left:0 }
 /* Context used (list chip + chat head Compact button): 60% warn, 80% urgent */
 .ctx { flex:none !important; font:600 11px var(--mono); color:var(--muted); padding:1px 6px; border-radius:6px; background:var(--tert) }
 .ctx.warn, .compact.warn b { color:var(--warn) }

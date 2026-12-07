@@ -150,7 +150,10 @@
     pill.title = location.host
     status.setAttribute('role', 'status')
     pill.append(live, macName, mode, status)
-    mac.append(pill, liteSwitch())
+    const upd = el('button', 'upd', 'Update'); upd.type = 'button'; upd.hidden = true
+    upd.title = 'Install the newest Hive on this Mac and restart it'
+    upd.onclick = () => void update()
+    mac.append(pill, upd, liteSwitch())
     const big = el('h1', 'big', 'Hive')
     top.append(brand, mac, big)
 
@@ -196,7 +199,7 @@
     const stale = el('div', 'stale', 'Cannot reach Hive. Is the Mac awake and Hive open?'); stale.hidden = true; stale.setAttribute('role', 'alert')
     const toast = el('div', 'toast'); toast.hidden = true; toast.setAttribute('role', 'status')
     root.replaceChildren(top, stale, shell, tabs, toast)
-    ui = { toast, big, live, macName, status, stale, side, main, tabs, list, chat, avText, avDot, title, sub, agentNote, compact: compactBtn, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
+    ui = { toast, big, live, macName, upd, status, stale, side, main, tabs, list, chat, avText, avDot, title, sub, agentNote, compact: compactBtn, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
     keys.side = keys.page = keys.tabs = ''
     paintLite()
   }
@@ -389,6 +392,26 @@
     ui.toast.replaceChildren(el('span', '', 'Dismissed · ' + ap.title), btn)
     ui.toast.hidden = false
     undoTimer = setTimeout(hideUndo, 8000)
+  }
+  function say(text) {
+    clearTimeout(undoTimer); undo = null
+    ui.toast.replaceChildren(el('span', '', text))
+    ui.toast.hidden = false
+    undoTimer = setTimeout(hideUndo, 8000)
+  }
+  // Update Hive on the Mac. Answers once the update is downloaded and checked; Hive then restarts and resumes the open chats.
+  async function update() {
+    if (!confirm('Update Hive on ' + (machine || 'the Mac') + '? It restarts by itself and resumes the open chats.')) return
+    ui.upd.disabled = true; ui.upd.textContent = 'Updating…'
+    try {
+      const r = await fetch('/api/update', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(900000) })
+      if (r.status === 401) return showPair()
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) say('Not updated: ' + (WHY[j.error] || j.error || 'try again'))
+      else if (j.state === 'latest') say('Hive is up to date (v' + j.version + ').')
+      else say('Installing v' + j.version + '. Hive restarts; this page reconnects by itself.')
+    } catch { say('Not updated. Try again.') }
+    finally { if (ui) { ui.upd.disabled = false; ui.upd.textContent = 'Update' } }
   }
   function hideUndo() { clearTimeout(undoTimer); undo = null; if (ui) ui.toast.hidden = true }
   function closedRow(x) {
@@ -726,6 +749,7 @@
       agents = a.agents; approvals = a.approvals; closed = a.closed || []; replies = a.replies; machine = a.machine || machine; todos = t.todos
       ui.stale.hidden = true
       ui.status.textContent = 'Live'; ui.live.className = 'live on'
+      ui.upd.hidden = !replies
       draw()
       if (c === null) return go('#/')
       if (c && !c.same) drawChat(c)

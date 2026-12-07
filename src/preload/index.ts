@@ -230,6 +230,8 @@ const api = {
       contextSize: string; peakInputTokens: number; hasSession: boolean
     }>>,
     resolveUnclosed: () => ipcRenderer.invoke('chat:resolveUnclosed') as Promise<{ ok: boolean }>,
+    /** True once after an update restart: resume the open chats without asking. */
+    takeResumeAfterUpdate: () => ipcRenderer.invoke('chat:takeResumeAfterUpdate') as Promise<boolean>,
     onExternalUser: (id: string, cb: (payload: { text: string }) => void) => {
       const handler = (_e: any, data: { text: string }) => cb(data)
       ipcRenderer.on(`chat:externalUser:${id}`, handler)

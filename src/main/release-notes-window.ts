@@ -20,6 +20,8 @@ import { homedir, tmpdir } from 'node:os'
 import { writeFileSync } from 'node:fs'
 import { renderReleaseNotesHTML } from './release-notes-render.js'
 import { bundlePathFromExe, selfInstallBlocker, prepareUpdate, startInstaller } from './selfUpdate'
+import { markResumeAfterUpdate } from './openChats'
+import { dataDir } from './chat'
 
 export interface ShowReleaseNotesOptions {
   currentVersion: string
@@ -116,10 +118,7 @@ export function showReleaseNotes(opts: ShowReleaseNotesOptions): BrowserWindow {
   // process to exit, then quit. before-quit shuts the chats down; their
   // open-chat records survive, so the relaunch offers to resume them.
   const installHandler = () => {
-    if (!staged) return
-    // HIVE_UPDATE_NO_RELAUNCH=1: rehearsals swap the bundle without reopening it.
-    startInstaller(process.pid, staged.stagedApp, staged.bundlePath, process.env.HIVE_UPDATE_NO_RELAUNCH !== '1')
-    app.quit()
+    if (staged) installStagedAndQuit(staged)
   }
   const quitHandler = () => app.quit()
   ipcMain.on(CH.openExternal, openExternalHandler)
@@ -193,8 +192,20 @@ function ensureHelloHandshakeRegistered(): void {
   _helloRegistered = true
 }
 
+/**
+ * Swap in a staged update and quit. The relaunch resumes the chats that were
+ * open (markResumeAfterUpdate) instead of asking. Used by Install & Restart
+ * and by the unattended update.
+ */
+export function installStagedAndQuit(staged: { stagedApp: string; bundlePath: string }): void {
+  markResumeAfterUpdate(dataDir())
+  // HIVE_UPDATE_NO_RELAUNCH=1: rehearsals swap the bundle without reopening it.
+  startInstaller(process.pid, staged.stagedApp, staged.bundlePath, process.env.HIVE_UPDATE_NO_RELAUNCH !== '1')
+  app.quit()
+}
+
 // ---- Downloader with per-chunk progress ----
-type DownloadEvent =
+export type DownloadEvent =
   | { type: 'progress'; payload: { percent: number; downloaded: number; total: number; label: string } }
   | { type: 'done';     payload: {
       path?: string
@@ -207,7 +218,8 @@ type DownloadEvent =
       staged?: { stagedApp: string; bundlePath: string }
     } }
 
-function downloadDmgWithProgress(url: string, filename: string, emit: (e: DownloadEvent) => void): void {
+/** openInstaller false: unattended — no one to drag the app, so a failed check just reports. */
+export function downloadDmgWithProgress(url: string, filename: string, emit: (e: DownloadEvent) => void, openInstaller = true): void {
   const downloadsDir = join(homedir(), 'Downloads')
   const target = join(downloadsDir, filename)
 
@@ -259,6 +271,10 @@ function downloadDmgWithProgress(url: string, filename: string, emit: (e: Downlo
               return
             }
             manual = prepared.error || 'the update could not be prepared'
+          }
+          if (!openInstaller) {
+            emit({ type: 'done', payload: { path: target, manual: manual || 'unknown reason' } })
+            return
           }
           // Could not install by itself: fall back to the disk image.
           emit({ type: 'progress', payload: { percent: 100, downloaded, total: size, label: 'Opening installer…' } })

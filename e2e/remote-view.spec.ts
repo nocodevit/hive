@@ -231,6 +231,19 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.unroute('**/api/compact')
   await phone.unroute('**/api/agents')
   await phone.getByRole('button', { name: 'Back to agents' }).click()
+  // Update from the phone: asks first; says when Hive is already newest.
+  const upd = phone.getByRole('banner').getByRole('button', { name: 'Update' })
+  await expect(upd).toBeVisible()
+  const updates: unknown[] = []
+  await phone.route('**/api/update', async route => { updates.push(1); await route.fulfill({ json: { ok: true, state: 'latest', version: '2.46.2' } }) })
+  phone.once('dialog', d => void d.dismiss())
+  await upd.click()
+  expect(updates).toEqual([])
+  phone.once('dialog', d => void d.accept())
+  await upd.click()
+  await expect(phone.getByText('Hive is up to date (v2.46.2).')).toBeVisible()
+  expect(updates).toEqual([1])
+  await phone.unroute('**/api/update')
 
   // Todos from the phone: add one, tick it done.
   await tabs.getByRole('link', { name: /Todos/ }).click()

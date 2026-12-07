@@ -200,7 +200,8 @@ import { registerChatIpc, killAllChatChildren, listLiveChatAgentIds, getChatSess
 import type { getPrevSessionInfo } from './chat-recent-sessions'
 import { prevSessionInfo } from './sessionInfo'
 import { createSpeechLineHandler, startSpeechHelper, resolveUtterance, buildVocabPrompt, pickModel } from './voiceTranscribe'
-import { readOpenChats, writeOpenChats, buildUnclosedRows, lastUserText } from './openChats'
+import { readOpenChats, writeOpenChats, buildUnclosedRows, lastUserText, takeResumeAfterUpdate } from './openChats'
+import { updateNow } from './unattendedUpdate'
 import { createFeishuAuth, relayUrl, RELAY_TIMEOUT_MS } from './feishuAuth'
 import { probeFeishu } from './feishuProbe'
 import { readProfile, writeProfile } from './butlerProfile'
@@ -576,6 +577,7 @@ ipcMain.handle('chat:listUnclosed', async () => {
   await Promise.all(open.map(async rec => { details.set(rec.agentId, await unclosedDetail(rec)) }))
   return buildUnclosedRows(data, open, listLiveChatAgentIds(), rec => details.get(rec.agentId)!)
 })
+ipcMain.handle('chat:takeResumeAfterUpdate', () => takeResumeAfterUpdate(DATA_DIR))
 // The user has answered the prompt (resumed some, skipped the rest): keep
 // only what is running now, so the same list is not offered again.
 ipcMain.handle('chat:resolveUnclosed', () => {
@@ -1035,6 +1037,7 @@ const remoteView = createRemoteView({
       return todos.setStatus(id, done ? 'done' : 'open', 'owner') ? { ok: true } : { ok: false, error: 'not_pending' }
     },
     // Starts the chat when it is off, as a click on it in Hive would.
+    update: () => updateNow(),
     compact: agentId => {
       const row = butlerRows().find(r => r.agentId === agentId)
       if (!row) return { ok: false, error: 'not_found' }
@@ -1423,6 +1426,13 @@ async function handleButlerRequest(req: IncomingMessage, res: ServerResponse) {
       if (!found.row.chatLive) return reply(409, { ok: false, error: 'no_session', agent: found.row })
       const r = interruptSession(`chat-${found.row.agentId}`)
       return reply(r.ok ? 200 : 409, { ...r, agent: found.row })
+    }
+
+    // ./hive update: install the newest release with no one at the Mac. Answers once it is
+    // staged; Hive then quits, swaps itself and reopens with the open chats resumed.
+    if (req.method === 'POST' && url.pathname === '/update') {
+      const r = await updateNow()
+      return reply(r.ok ? 200 : 409, r)
     }
 
     // ./hive stop: close an agent's chat, as Close Session in the window does. One that is

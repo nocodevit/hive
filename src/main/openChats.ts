@@ -7,7 +7,7 @@
 // which is the point: whatever is still listed at startup was running
 // when the app went away.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 
 export interface OpenChat { agentId: string; cwd: string; since: number }
@@ -94,4 +94,25 @@ export function buildUnclosedRows(
     })
   }
   return rows.sort((a, b) => a.project.localeCompare(b.project) || a.agent.localeCompare(b.agent))
+}
+
+// An update restarts Hive on purpose: the next launch resumes every chat
+// that was open, without asking (the list is the same one the resume
+// prompt offers, all ticked). The mark is used once and goes stale after
+// 30 minutes, so a later ordinary launch still asks.
+const RESUME_FILE = 'resume-after-update.json'
+const RESUME_MAX_AGE_MS = 30 * 60_000
+
+export function markResumeAfterUpdate(dataDir: string, now = Date.now()): void {
+  if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true })
+  writeFileSync(join(dataDir, RESUME_FILE), JSON.stringify({ at: now }) + '\n')
+}
+
+export function takeResumeAfterUpdate(dataDir: string, now = Date.now()): boolean {
+  const file = join(dataDir, RESUME_FILE)
+  if (!existsSync(file)) return false
+  let at = 0
+  try { at = Number(JSON.parse(readFileSync(file, 'utf-8')).at) || 0 } catch { /* unreadable: stale */ }
+  rmSync(file, { force: true })
+  return at > 0 && now - at >= 0 && now - at <= RESUME_MAX_AGE_MS
 }

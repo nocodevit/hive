@@ -62,6 +62,8 @@ export interface ViewSource {
   send(agentId: string, text: string): Promise<Result>
   /** Starts a /compact and returns at once; the agent row shows it running. */
   compact(agentId: string): Result
+  /** Installs the newest Hive; answers once staged, then Hive restarts. */
+  update(): Promise<{ ok: boolean; error?: string; state?: 'latest' | 'installing'; version?: string }>
   answer(agentId: string, requestId: string, answers: unknown): Result
   permit(agentId: string, requestId: string, allow: boolean): Result
   approve(id: string, ok: boolean): Promise<Result>
@@ -197,7 +199,7 @@ export function createViewHandler(deps: HandlerDeps) {
       const url = new URL(req.url || '/', 'http://view.local')
       const path = url.pathname
 
-      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer' || path === '/api/permit' || path === '/api/approve' || path === '/api/reopen' || path === '/api/todo' || path === '/api/compact') {
+      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer' || path === '/api/permit' || path === '/api/approve' || path === '/api/reopen' || path === '/api/todo' || path === '/api/compact' || path === '/api/update') {
         if (req.method !== 'POST') return json(405, { ok: false, error: 'method' })
         // Only this page may post: browsers always send Origin on a POST.
         const origin = req.headers.origin || ''
@@ -242,6 +244,10 @@ export function createViewHandler(deps: HandlerDeps) {
         if (path === '/api/reopen') {
           if (typeof body?.id !== 'string') return json(400, { ok: false, error: 'bad_request' })
           const r = deps.source.reopen(body.id)
+          return json(r.ok ? 200 : 409, r)
+        }
+        if (path === '/api/update') {
+          const r = await deps.source.update().catch(() => ({ ok: false, error: 'update_failed' }))
           return json(r.ok ? 200 : 409, r)
         }
         if (path === '/api/compact') {

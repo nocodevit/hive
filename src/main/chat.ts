@@ -166,7 +166,7 @@ function getAllowedTools(id: string): Set<string> {
  * corpus of captured events for iterating on renderers without asking
  * the user to manually run `claude --print` every time.
  */
-function dataDir(): string {
+export function dataDir(): string {
   return process.env.HIVE_DATA_DIR || join(app.getPath('home'), '.hive')
 }
 

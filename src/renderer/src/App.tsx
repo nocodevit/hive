@@ -570,8 +570,14 @@ export default function App() {
   useEffect(() => {
     if (!projectsLoaded) return
     let cancelled = false
-    window.api.chat.listUnclosed()
-      .then(rows => { if (!cancelled && rows.length) setUnclosedAgents(rows) })
+    // After an update restart the open chats come back without asking — the
+    // same list and default (all ticked) as the prompt.
+    Promise.all([window.api.chat.listUnclosed(), window.api.chat.takeResumeAfterUpdate?.().catch(() => false) ?? false])
+      .then(([rows, resume]) => {
+        if (cancelled || !rows.length) return
+        if (resume) { resumeUnclosed(rows.map(r => r.agentId)); return }
+        setUnclosedAgents(rows)
+      })
       .catch(() => { /* main not ready — nothing to offer */ })
     // Phone remote control is offered once, at launch, to someone who
     // already has agents — never in the middle of creating the first one.
@@ -913,6 +919,11 @@ export default function App() {
     setRestartPending(prev => { const next = new Set(prev); for (const id of ids) next.add(id); return next })
     // Resumed chats come up over a few seconds; show them live as they do.
     for (const ms of [3000, 8000, 15000]) setTimeout(() => refreshLiveRef.current(), ms)
+  }
+  const resumeUnclosed = (ids: string[]) => {
+    const chosen = new Set(ids)
+    bulkResume(agents.filter(a => chosen.has(a.id)))
+    void window.api.chat.resolveUnclosed()
   }
   // "Whip lazy bones": resume only the agents that are NOT currently running.
   const whipLazyBones = (projectId: string) => {
@@ -2802,10 +2813,8 @@ export default function App() {
         <ResumeAgentsModal
           rows={unclosedAgents}
           onResume={(ids) => {
-            const chosen = new Set(ids)
-            bulkResume(agents.filter(a => chosen.has(a.id)))
+            resumeUnclosed(ids)
             setUnclosedAgents([])
-            void window.api.chat.resolveUnclosed()
           }}
           onSkip={() => {
             setUnclosedAgents([])

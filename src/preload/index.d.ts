@@ -320,6 +320,7 @@ declare global {
           contextSize: string; peakInputTokens: number; hasSession: boolean
         }>>
         resolveUnclosed: () => Promise<{ ok: boolean }>
+        takeResumeAfterUpdate: () => Promise<boolean>
         onPrepend: (id: string, cb: (payload: { events: any[]; hasOlder: boolean }) => void) => () => void
         onStderr: (id: string, cb: (line: string) => void) => () => void
         onExit: (id: string, cb: (code: number) => void) => () => void

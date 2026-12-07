@@ -2,7 +2,7 @@ import { test, expect, ElectronApplication, Page } from '@playwright/test'
 import { _electron as electron } from 'playwright'
 import { join } from 'path'
 import { execSync } from 'child_process'
-import { mkdirSync, rmSync, existsSync, readFileSync, realpathSync } from 'fs'
+import { mkdirSync, rmSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'fs'
 import { tmpdir, homedir } from 'os'
 
 /**
@@ -155,6 +155,14 @@ test('restart offers the chats left open, ticked by default; Resume brings them 
   await page.getByText('Relaunch E2E').first().click()
   await page.getByText('Ava', { exact: true }).first().click()
   await expect(page.getByText('ava-kept-open').first()).toBeVisible({ timeout: 30000 })
+
+  // ── An update restart resumes the open chats without asking. ─────
+  await quit()
+  writeFileSync(join(HIVE_DATA_DIR, 'resume-after-update.json'), JSON.stringify({ at: Date.now() }))
+  await launch()
+  await expect.poll(liveAgents, { timeout: 120000 }).toMatchObject({ Ava: true, Ben: false, Cy: false })
+  await expect(dialog()).toHaveCount(0)
+  expect(existsSync(join(HIVE_DATA_DIR, 'resume-after-update.json'))).toBe(false)
 
   // ── Ava is open again at the next quit → offered again; "Not now" drops it. ──
   await quit()
