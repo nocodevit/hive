@@ -28,7 +28,7 @@ test.beforeAll(async () => {
   hive = await app.firstWindow({ timeout: 60000 })
   await hive.waitForLoadState('domcontentloaded')
   browser = await chromium.launch()
-  phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
+  phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: process.env.RV_DARK ? 'dark' : 'light' })).newPage()
 }, 180000)
 
 test.afterAll(async () => {
@@ -238,6 +238,7 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   if (process.env.RV_SHOTS) {
     await phone.emulateMedia({ colorScheme: 'dark' }); await phone.screenshot({ path: join(process.env.RV_SHOTS, 'top-dark.png'), clip: { x: 0, y: 0, width: 390, height: 120 } })
     await phone.emulateMedia({ colorScheme: 'light' }); await phone.screenshot({ path: join(process.env.RV_SHOTS, 'top-light.png'), clip: { x: 0, y: 0, width: 390, height: 120 } })
+    await phone.emulateMedia({ colorScheme: process.env.RV_DARK ? 'dark' : 'light' })
   }
   // A newer Hive seen by the update check: the button names it.
   await phone.route('**/api/agents', async route => { const j = await (await route.fetch()).json(); j.hive = { ...j.hive, update: '9.9.9' }; await route.fulfill({ json: j }) })
@@ -245,6 +246,7 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   if (process.env.RV_SHOTS) {
     await phone.emulateMedia({ colorScheme: 'dark' }); await phone.screenshot({ path: join(process.env.RV_SHOTS, 'top-new-dark.png'), clip: { x: 0, y: 0, width: 390, height: 120 } })
     await phone.emulateMedia({ colorScheme: 'light' }); await phone.screenshot({ path: join(process.env.RV_SHOTS, 'top-new-light.png'), clip: { x: 0, y: 0, width: 390, height: 120 } })
+    await phone.emulateMedia({ colorScheme: process.env.RV_DARK ? 'dark' : 'light' })
   }
   await phone.unroute('**/api/agents')
   await expect(phone.getByRole('banner').getByRole('button', { name: 'Update Hive', exact: true })).toBeVisible()

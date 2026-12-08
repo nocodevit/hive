@@ -369,7 +369,8 @@
     for (const [state, text] of GROUPS) {
       const c = el('span', 'sumcell'), s = el('span', '')
       s.append(dot(state), text)
-      c.append(el('b', '', String(agents.filter(a => a.state === state).length)), s)
+      const k = agents.filter(a => a.state === state).length
+      c.append(el('b', k ? '' : 'zero', String(k)), s)
       sum.append(c)
     }
     out.push(sum)
