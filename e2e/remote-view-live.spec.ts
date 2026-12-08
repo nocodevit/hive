@@ -85,6 +85,12 @@ test('start from the phone, allow a tool, question out, answer in', async () => 
   const ask = phone.getByRole('form', { name: 'Question' })
   await expect(ask.getByText('Which color?')).toBeVisible({ timeout: 15000 })
   await expect(perm).toBeHidden()
+  // The question sits in the conversation after the last turn, not over it.
+  const lastTurn = await phone.getByRole('main').getByText('AskUserQuestion').boundingBox()
+  const askBox = await ask.boundingBox()
+  expect(askBox!.y).toBeGreaterThanOrEqual(lastTurn!.y + lastTurn!.height)
+  // ...and scrolls with it: its scroll box also holds the turns.
+  expect(await ask.evaluate(f => { let n = f.parentElement; while (n && getComputedStyle(n).overflowY !== 'auto') n = n.parentElement; return !!n && n.textContent!.includes('paint the wall') })).toBe(true)
   await ask.getByRole('button', { name: /Blue/ }).click()
   await ask.getByRole('button', { name: 'Answer' }).click()
   await expect(phone.getByText('Answer every question.')).toBeVisible()

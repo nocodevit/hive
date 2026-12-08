@@ -198,14 +198,16 @@
     box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); form.requestSubmit() } }
     form.onsubmit = e => { e.preventDefault(); void send() }
     form.append(box, row); form.hidden = true
-    card.append(msgs, sheet, note, form)
+    const scroll = el('div', 'scroll')
+    scroll.append(msgs, sheet)
+    card.append(scroll, note, form)
     chat.append(head, card)
 
     const list = el('div', 'list')
     const stale = el('div', 'stale', 'Cannot reach Hive. Is the Mac awake and Hive open?'); stale.hidden = true; stale.setAttribute('role', 'alert')
     const toast = el('div', 'toast'); toast.hidden = true; toast.setAttribute('role', 'status')
     root.replaceChildren(top, stale, shell, tabs, toast)
-    ui = { toast, big, live, macName, hiveChip, ver, upd, updLabel, status, stale, side, sideSearch, sideList, agentSearch, main, tabs, list, chat, avText, avDot, title, sub, agentNote, compact: compactBtn, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
+    ui = { toast, big, live, macName, hiveChip, ver, upd, updLabel, status, stale, side, sideSearch, sideList, agentSearch, main, tabs, list, chat, avText, avDot, title, sub, agentNote, compact: compactBtn, msgs, scroll, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
     keys.side = keys.page = keys.tabs = ''
     paintLite()
   }
@@ -215,7 +217,7 @@
     const m = /^#\/(agents|approve|todos|a\/(.+))?$/.exec(location.hash || '#/')
     const next = !m || !m[1] ? { kind: 'home', id: '' } : m[2] ? { kind: 'chat', id: decodeURIComponent(m[2]) } : { kind: m[1], id: '' }
     const changed = next.kind !== view.kind || next.id !== view.id
-    if (changed && ui && view.kind === 'chat' && chats[chatKey(view.id)]) chats[chatKey(view.id)].scroll = ui.msgs.scrollTop
+    if (changed && ui && view.kind === 'chat' && chats[chatKey(view.id)]) chats[chatKey(view.id)].scroll = ui.scroll.scrollTop
     view = next
     if (!ui) return
     if (changed) {
@@ -691,7 +693,7 @@
       const d = el('div', 'm user pending'); body(d, o.text)
       ui.msgs.append(d, mark(o))
     }
-    ui.msgs.scrollTop = ui.msgs.scrollHeight
+    ui.scroll.scrollTop = ui.scroll.scrollHeight
   }
   let permKey = ''
   function drawPerms(a) {
@@ -761,7 +763,10 @@
   function drawComposer() {
     const a = view.kind === 'chat' ? agents.find(x => x.agentId === view.id) : null
     drawPerms(a); drawAsk(a)
+    const wasHidden = ui.sheet.hidden
     ui.sheet.hidden = ui.perms.hidden && ui.ask.hidden
+    // The question or permission is the newest turn of the chat: bring it into view when it arrives.
+    if (wasHidden && !ui.sheet.hidden) ui.scroll.scrollTop = ui.scroll.scrollHeight
     ui.form.hidden = !(replies && a)
     ui.box.placeholder = a ? 'Message ' + a.agent : 'Message'
     ui.btn.disabled = !!sending
@@ -774,15 +779,15 @@
   }
   function drawChat(c, restore) {
     const first = !version
-    const m = ui.msgs
-    const atEnd = restore == null && (first || m.scrollHeight - m.scrollTop - m.clientHeight < 80)
-    const top = restore ?? m.scrollTop
+    const m = ui.msgs, sc = ui.scroll
+    const atEnd = restore == null && (first || sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80)
+    const top = restore ?? sc.scrollTop
     version = c.version
     chats[chatKey(view.id)] = { c, scroll: top }
     ui.title.textContent = c.agent
     lastChat = { agentId: view.id, items: c.items }
     m.replaceChildren(...(c.items.length ? c.items.map(i => { const d = el('div', 'm ' + i.role); body(d, i.text); return d }) : [el('div', 'empty', 'No messages yet.')]))
-    m.scrollTop = atEnd ? m.scrollHeight : top
+    sc.scrollTop = atEnd ? sc.scrollHeight : top
     drawOutbox()
   }
 
