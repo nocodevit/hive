@@ -7,6 +7,14 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.47.2] — 2026-12-08
+
+##### Remote View
+- **Confirms look like Hive.** Update and Compact now ask in Hive's own card (Cancel / Update), not the browser's plain box. Esc or a tap outside cancels.
+- **Chats use the width.** Less empty space at the sides of a chat, on wide screens and on phones.
+
+---
+
 ## [2.47.1] — 2026-12-08
 
 ##### Remote View
