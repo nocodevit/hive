@@ -128,10 +128,27 @@
     c.setAttribute('aria-label', 'Context ' + a.ctx + '% used')
     return c
   }
+  // In-page confirm (never the browser's own box): resolves true on the main button.
+  function sure({ title, body, ok }) {
+    return new Promise(resolve => {
+      const d = el('dialog', 'sure'), h = el('h2', '', title), p = el('p', '', body), row = el('div', 'btns')
+      const no = el('button', 'btn', 'Cancel'), yes = el('button', 'btn pri', ok)
+      no.type = yes.type = 'button'
+      d.setAttribute('aria-labelledby', 'sure-t'); h.id = 'sure-t'
+      row.append(no, yes); d.append(h, p, row); document.body.append(d)
+      let done = false
+      const end = v => { if (done) return; done = true; d.classList.add('out'); setTimeout(() => { d.close(); d.remove() }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 120); resolve(v) }
+      no.onclick = () => end(false)
+      yes.onclick = () => end(true)
+      d.addEventListener('cancel', e => { e.preventDefault(); end(false) })
+      d.addEventListener('click', e => { if (e.target === d) end(false) })
+      d.showModal(); yes.focus()
+    })
+  }
   async function compact() {
     const a = agents.find(x => x.agentId === view.id)
     if (!a || a.compacting) return
-    if (!confirm('Compact ' + a.agent + '? It summarizes the chat to free context and takes a few minutes.')) return
+    if (!await sure({ title: 'Compact ' + a.agent + '?', body: 'It summarizes the chat to free context. This takes a few minutes.', ok: 'Compact' })) return
     ui.compact.disabled = true
     const err = await post('/api/compact', { agentId: a.agentId })
     if (err === null || !ui) return
@@ -456,7 +473,8 @@
     ui.upd.title = next ? 'Install Hive v' + next + ' on this Mac and restart it' : 'Check for a newer Hive and install it'
   }
   async function update() {
-    if (!confirm('Update Hive on ' + (machine || 'the Mac') + '? It restarts by itself and resumes the open chats.')) return
+    const to = hive && hive.update ? ' to v' + hive.update : ''
+    if (!await sure({ title: 'Update Hive' + to + '?', body: 'Hive on ' + (machine || 'the Mac') + ' installs the newest version, restarts by itself and reopens the chats that were open.', ok: 'Update' })) return
     updating = true; paintHive()
     try {
       const r = await fetch('/api/update', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(900000) })

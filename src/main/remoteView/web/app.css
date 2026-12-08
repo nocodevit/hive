@@ -167,15 +167,15 @@ button.row:hover { background:color-mix(in srgb, var(--hover) 70%, transparent) 
 .chattitle { min-width:0 }
 .chattitle .name { font:600 16px var(--head); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .chattitle .sub { font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.chatcard { flex:1; min-height:0; margin:0 8px; border-radius:22px 22px 0 0; background:var(--card); box-shadow:inset 0 0 0 1px var(--line), inset 0 1px 0 var(--hi), var(--shadow); display:flex; flex-direction:column; overflow:hidden }
+.chatcard { flex:1; min-height:0; margin:0 6px; border-radius:22px 22px 0 0; background:var(--card); box-shadow:inset 0 0 0 1px var(--line), inset 0 1px 0 var(--hi), var(--shadow); display:flex; flex-direction:column; overflow:hidden }
 .scroll { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; -webkit-overflow-scrolling:touch; overscroll-behavior:contain }
-.msgs { flex:none; padding:16px; display:flex; flex-direction:column; gap:12px }
+.msgs { flex:none; padding:14px 12px; display:flex; flex-direction:column; gap:12px }
 .m { max-width:100%; overflow-wrap:anywhere; white-space:pre-wrap; font-size:15px }
 .m.user { align-self:flex-end; max-width:82%; background:color-mix(in srgb, var(--accent-deep) 20%, var(--card)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); border-radius:16px 16px 4px 16px; padding:9px 13px }
 .m.tool, .m.result { color:var(--muted); font:12px/1.5 var(--mono) }
 .m pre { white-space:pre; overflow-x:auto; background:var(--bg); box-shadow:inset 0 0 0 1px var(--line); border-radius:10px; padding:10px; font:12.5px/1.5 var(--mono); margin:6px 0 }
 .m code { font:13px var(--mono); background:var(--tert); border-radius:4px; padding:1px 4px }
-.sheet { flex:none; margin:0 12px 16px; background:var(--tert); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 0 4px color-mix(in srgb, var(--accent) 7%, transparent); border-radius:18px; padding:14px 16px; animation:sheet-in 250ms cubic-bezier(.2,.8,.2,1) }
+.sheet { flex:none; margin:0 8px 14px; background:var(--tert); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 0 4px color-mix(in srgb, var(--accent) 7%, transparent); border-radius:18px; padding:14px 16px; animation:sheet-in 250ms cubic-bezier(.2,.8,.2,1) }
 @keyframes sheet-in { from { opacity:0; transform:translateY(6px) } }
 .perm + .perm { margin-top:16px }
 .askbox fieldset { border:0; padding:0; margin:10px 0 12px; min-width:0 }
@@ -240,12 +240,12 @@ button.row:hover { background:color-mix(in srgb, var(--hover) 70%, transparent) 
   .page .rows .row:hover, .page button.row.card:hover { background:var(--hover) }
   .page .av .dot { border-color:var(--tert) }
   .page .sum { margin-top:12px }
-  .chathead { width:100%; max-width:900px; margin:0 auto; padding:16px 24px 12px }
+  .chathead { padding:16px 20px 12px }
   .back { display:none }
   .chathead .av .dot { border-color:var(--card) }
   .chatcard { margin:0; border-radius:0; box-shadow:none; background:none }
-  .msgs { padding:8px 24px 16px; max-width:900px; width:100%; margin:0 auto }
-  .sheet, .composer, .note { width:calc(100% - 48px); max-width:852px; margin-left:auto; margin-right:auto }
+  .msgs { padding:8px 20px 16px }
+  .sheet, .composer, .note { margin-left:20px; margin-right:20px }
   .note { margin-bottom:16px }
   .composer { margin-bottom:16px }
   .sendlabel { display:inline }
@@ -318,4 +318,17 @@ body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
 .compact:disabled { opacity:.6 }
 @media (max-width: 380px) { .compact .cw { display:none } }
 .top .mac { flex:1 }
-@media (prefers-reduced-motion: reduce) { .toast, .sheet { animation:none } .tab::before, .tab .ic, .btn, .send, a.card, button.card { transition:none } }
+/* Confirm box: centered card over a dimmed, blurred page */
+.sure { width:min(400px, calc(100% - 32px)); margin:auto; padding:22px 20px 18px; border:0; border-radius:20px; background:var(--card); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line), inset 0 1px 0 var(--hi), 0 24px 64px rgba(0,0,0,.45); animation:sure-in 220ms cubic-bezier(.2,.8,.2,1) }
+.sure::backdrop { background:rgba(12,8,22,.5); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); animation:fade-in 150ms ease-out }
+.sure h2 { margin:0; font:700 19px/1.3 var(--head); overflow-wrap:anywhere }
+.sure p { margin:8px 0 0; color:var(--muted); font-size:14px; line-height:1.5 }
+.sure .btns { margin-top:20px }
+.sure.out { animation:sure-out 120ms ease-in forwards }
+.sure.out::backdrop { animation:fade-out 120ms ease-in forwards }
+@keyframes sure-in { from { opacity:0; transform:translateY(8px) scale(.96) } }
+@keyframes sure-out { to { opacity:0; transform:scale(.98) } }
+@keyframes fade-in { from { opacity:0 } }
+@keyframes fade-out { to { opacity:0 } }
+@media (max-width:599px) { .sure { margin:auto auto calc(16px + env(safe-area-inset-bottom)) } }
+@media (prefers-reduced-motion: reduce) { .toast, .sheet, .sure, .sure::backdrop { animation:none } .tab::before, .tab .ic, .btn, .send, a.card, button.card { transition:none } }
