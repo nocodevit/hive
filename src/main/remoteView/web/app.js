@@ -14,7 +14,7 @@
   const STATE = { needs: 'Needs you', working: 'Working', idle: 'Idle', off: 'Off' }
   const WORK = { sent: ['sent', 'working'], working: ['working', 'working'], quiet: ['no report', 'off'], needs_you: ['needs you', 'needs'], blocked: ['blocked', 'needs'], check: ['check it', 'needs'], stalled: ['gone quiet', 'off'] }
   const TITLES = { home: 'Hive', agents: 'Agents', approve: 'Approve', todos: 'Todos' }
-  let lastChat = null, agents = [], approvals = [], closed = [], todos = [], replies = false, machine = '', drafts = {}, sending = false, version = '', timer = 0, seq = 0, ui = null
+  let lastChat = null, agents = [], approvals = [], closed = [], todos = [], replies = false, machine = '', drafts = {}, sending = false, updating = false, hive = null, version = '', timer = 0, seq = 0, ui = null
   let view = { kind: 'home', id: '' }, showDone = false, moved = false
   const keys = { side: '', page: '', tabs: '' }
   const busy = {}, errs = {}
@@ -150,10 +150,13 @@
     pill.title = location.host
     status.setAttribute('role', 'status')
     pill.append(live, macName, mode, status)
-    const upd = el('button', 'upd', 'Update'); upd.type = 'button'; upd.hidden = true
-    upd.title = 'Install the newest Hive on this Mac and restart it'
+    const hiveChip = el('span', 'hivever'), ver = el('span', 'ver'), upd = el('button', 'upd'), updLabel = el('span', '', 'Update')
+    hiveChip.hidden = true
+    upd.type = 'button'; upd.hidden = true
+    upd.append(icon('up'), updLabel)
     upd.onclick = () => void update()
-    mac.append(pill, upd, liteSwitch())
+    hiveChip.append(ver, upd)
+    mac.append(pill, hiveChip, liteSwitch())
     const big = el('h1', 'big', 'Hive')
     top.append(brand, mac, big)
 
@@ -202,7 +205,7 @@
     const stale = el('div', 'stale', 'Cannot reach Hive. Is the Mac awake and Hive open?'); stale.hidden = true; stale.setAttribute('role', 'alert')
     const toast = el('div', 'toast'); toast.hidden = true; toast.setAttribute('role', 'status')
     root.replaceChildren(top, stale, shell, tabs, toast)
-    ui = { toast, big, live, macName, upd, status, stale, side, sideSearch, sideList, agentSearch, main, tabs, list, chat, avText, avDot, title, sub, agentNote, compact: compactBtn, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
+    ui = { toast, big, live, macName, hiveChip, ver, upd, updLabel, status, stale, side, sideSearch, sideList, agentSearch, main, tabs, list, chat, avText, avDot, title, sub, agentNote, compact: compactBtn, msgs, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
     keys.side = keys.page = keys.tabs = ''
     paintLite()
   }
@@ -433,9 +436,24 @@
     undoTimer = setTimeout(hideUndo, 8000)
   }
   // Update Hive on the Mac. Answers once the update is downloaded and checked; Hive then restarts and resumes the open chats.
+  // Version chip: the running Hive, and an Update button (accent when a newer one is known).
+  function paintHive() {
+    if (!ui || !hive) return
+    const next = hive.update
+    ui.hiveChip.hidden = false
+    ui.hiveChip.classList.toggle('new', !!next && !updating)
+    ui.ver.textContent = 'v' + hive.version
+    ui.ver.title = 'Hive v' + hive.version + ' on ' + (machine || 'this Mac')
+    ui.upd.hidden = !replies
+    ui.upd.disabled = updating
+    ui.upd.classList.toggle('busy', updating)
+    ui.updLabel.textContent = updating ? 'Updating…' : next ? 'v' + next : 'Update'
+    ui.upd.setAttribute('aria-label', updating ? 'Updating Hive' : next ? 'Update Hive to v' + next : 'Update Hive')
+    ui.upd.title = next ? 'Install Hive v' + next + ' on this Mac and restart it' : 'Check for a newer Hive and install it'
+  }
   async function update() {
     if (!confirm('Update Hive on ' + (machine || 'the Mac') + '? It restarts by itself and resumes the open chats.')) return
-    ui.upd.disabled = true; ui.upd.textContent = 'Updating…'
+    updating = true; paintHive()
     try {
       const r = await fetch('/api/update', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(900000) })
       if (r.status === 401) return showPair()
@@ -444,7 +462,7 @@
       else if (j.state === 'latest') say('Hive is up to date (v' + j.version + ').')
       else say('Installing v' + j.version + '. Hive restarts; this page reconnects by itself.')
     } catch { say('Not updated. Try again.') }
-    finally { if (ui) { ui.upd.disabled = false; ui.upd.textContent = 'Update' } }
+    finally { updating = false; paintHive() }
   }
   function hideUndo() { clearTimeout(undoTimer); undo = null; if (ui) ui.toast.hidden = true }
   function closedRow(x) {
@@ -782,7 +800,8 @@
       agents = a.agents; approvals = a.approvals; closed = a.closed || []; replies = a.replies; machine = a.machine || machine; todos = t.todos
       ui.stale.hidden = true
       ui.status.textContent = 'Live'; ui.live.className = 'live on'
-      ui.upd.hidden = !replies
+      hive = a.hive || hive
+      paintHive()
       draw()
       if (c === null) return go('#/')
       if (c && !c.same) drawChat(c)

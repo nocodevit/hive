@@ -6,6 +6,7 @@
   --shadow:0 1px 2px rgba(30,27,46,.04), 0 6px 20px rgba(30,27,46,.05);
   --glow:0 0 0 1px rgba(124,58,237,.25), 0 0 12px rgba(124,58,237,.22);
   --bar:rgba(240,234,255,.86);
+  --line:rgba(76,29,149,.12);
   --head:'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
   --body:'Inter Tight', -apple-system, BlinkMacSystemFont, sans-serif;
   --mono:'JetBrains Mono', ui-monospace, Menlo, monospace;
@@ -18,6 +19,7 @@
   --shadow:0 1px 2px rgba(0,0,0,.4), 0 6px 20px rgba(0,0,0,.25);
   --glow:0 0 0 1px rgba(196,160,255,.35), 0 0 14px rgba(196,160,255,.38);
   --bar:rgba(21,14,36,.86);
+  --line:rgba(220,200,255,.14);
   color-scheme:dark
 } }
 * { box-sizing:border-box }
@@ -43,7 +45,7 @@ a { color:inherit; text-decoration:none }
 .logo.big { width:52px; height:52px; border-radius:14px; font-size:24px; margin:0 auto 12px }
 .mac { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); min-width:0 }
 .mac b { color:var(--ink2); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.macpill { display:inline-flex; align-items:center; gap:8px; min-width:0; padding:5px 12px; border-radius:999px; background:var(--card); box-shadow:var(--shadow) }
+.macpill { display:inline-flex; align-items:center; gap:8px; min-width:0; height:32px; padding:0 12px; border-radius:999px; background:var(--card); box-shadow:inset 0 0 0 1px var(--line), var(--shadow) }
 .macpill .mode { flex:none; color:var(--muted) }
 .macpill .mode::before { content:'·'; margin-right:8px }
 .status { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0) }
@@ -255,9 +257,31 @@ body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
 .search:focus-visible { box-shadow:0 0 0 2px var(--accent) }
 .side .search { min-height:36px; font-size:13px; margin:0 0 6px }
 .nomatch { padding:10px; color:var(--muted); font-size:13px }
-.upd { flex:none; margin-left:auto; min-height:36px; padding:0 12px; border-radius:999px; background:var(--card); box-shadow:var(--shadow); color:var(--ink2); font:600 12px var(--body) }
-.upd:disabled { opacity:.6 }
-.upd + .lite { margin-left:0 }
+/* Hive version + Update: one chip; the button turns accent when a newer Hive is known */
+@media (max-width:899px) {
+  .top { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; column-gap:8px }
+  .top .mac { display:contents }
+  .top .macpill { grid-area:1 / 1 / 2 / 3; justify-self:start; max-width:100% }
+  .top .lite { grid-area:1 / 3; justify-self:end }
+  .top .big { grid-area:2 / 1; min-width:0 }
+  .top .hivever { grid-area:2 / 2 / 3 / 4; justify-self:end; margin:4px 0 0 }
+}
+.hivever { flex:none; margin-left:auto; display:inline-flex; align-items:center; height:32px; padding:0 3px 0 0; border-radius:999px; background:var(--card); box-shadow:inset 0 0 0 1px var(--line), var(--shadow) }
+.hivever .ver { padding:0 10px 0 12px; font:500 12px var(--mono); color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap }
+.hivever:has(.upd[hidden]) .ver { padding-right:12px }
+.upd { position:relative; display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 10px 0 8px; border-radius:999px; background:var(--tert); color:var(--ink2); font:600 12px var(--body); white-space:nowrap; box-shadow:inset 0 0 0 1px var(--line); transition:background 150ms, color 150ms, transform 150ms cubic-bezier(.2,.8,.2,1) }
+.upd::after { content:''; position:absolute; inset:-9px -4px }
+.upd .ic { width:14px; height:14px; stroke-width:2.4 }
+.upd:hover { background:var(--hover); color:var(--ink) }
+.upd:active { transform:scale(.96) }
+.upd:disabled { cursor:default; transform:none }
+.hivever.new .upd { background:var(--accent-deep); color:var(--on); box-shadow:0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent), 0 2px 10px color-mix(in srgb, var(--accent-deep) 45%, transparent) }
+.hivever.new .upd:hover { background:color-mix(in srgb, var(--accent-deep) 85%, #fff) }
+.hivever.new .ver { color:var(--ink2) }
+.upd.busy .ic { animation:upd-rise 1s cubic-bezier(.4,0,.2,1) infinite }
+@keyframes upd-rise { 0% { transform:translateY(3px); opacity:0 } 40% { opacity:1 } 100% { transform:translateY(-3px); opacity:0 } }
+@media (prefers-reduced-motion: reduce) { .upd { transition:none } .upd.busy .ic { animation:none; opacity:.6 } }
+.hivever + .lite { margin-left:0 }
 /* Context used (list chip + chat head Compact button): 60% warn, 80% urgent */
 .ctx { flex:none !important; font:600 11px var(--mono); color:var(--muted); padding:1px 6px; border-radius:6px; background:var(--tert) }
 .ctx.warn, .compact.warn b { color:var(--warn) }

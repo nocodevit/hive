@@ -71,7 +71,7 @@ describe('http', () => {
     replies = false; todo.mockClear(); send.mockClear(); permit.mockClear(); approve.mockClear(); reopen.mockClear(); compact.mockClear(); update.mockClear(); p = pairing()
     const h = createViewHandler({
       hosts: () => [`127.0.0.1:${port}`], replies: () => replies, pairing: p, files: { '/': { type: 'text/html', body: 'page' } },
-      source: { agents: () => [], approvals: () => [], closed: () => closed, reopen, compact, update, send, answer, permit, approve, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: (id, lite) => (id === 'a1' ? { agent: 'Bob', version: lite ? 'v1-lite' : 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
+      source: { agents: () => [], approvals: () => [], closed: () => closed, reopen, compact, update, hive: () => ({ version: '2.47.0', update: '2.48.0' }), send, answer, permit, approve, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: (id, lite) => (id === 'a1' ? { agent: 'Bob', version: lite ? 'v1-lite' : 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
     })
     server = createServer((q, s) => void h(q, s))
     await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()))
@@ -168,6 +168,7 @@ describe('http', () => {
     expect((await go({ origin }, { id: 'c1' })).status).toBe(401)
     const cookie = (await pair()).headers['set-cookie'][0].split(';')[0]
     expect(JSON.parse((await call('/api/agents', { headers: { cookie } })).text).closed).toEqual(closed)
+    expect(JSON.parse((await call('/api/agents', { headers: { cookie } })).text).hive).toEqual({ version: '2.47.0', update: '2.48.0' })
     expect((await go({ origin, cookie }, { id: 'c1' })).status).toBe(403)
     replies = true
     expect((await go({ cookie }, { id: 'c1' })).status).toBe(403)

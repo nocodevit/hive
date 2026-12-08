@@ -11,7 +11,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import * as pty from 'node-pty'
 import { releasePty, spawnPty, livePtyHandles } from './ptyRegistry'
 import { startHandoff, stopHandoff, resumeHandoff, listRunningHandoffs, getActiveHandoffAgentIds, getActiveHandoffChatIds } from './handoff'
-import { checkForUpdates, autoCheckIfDue } from './updater'
+import { checkForUpdates, autoCheckIfDue, knownUpdate } from './updater'
 import type { HandoffBreakers } from './handoff-supervisor'
 import { countOpenPtmxFds, buildHealthReport, formatHealthReport, PtmxDeps } from './ptyHealth'
 import { execSync, execFileSync, execFile, spawn } from 'child_process'
@@ -1038,6 +1038,7 @@ const remoteView = createRemoteView({
     },
     // Starts the chat when it is off, as a click on it in Hive would.
     update: () => updateNow(),
+    hive: () => ({ version: app.getVersion(), update: knownUpdate(app.getVersion()) }),
     compact: agentId => {
       const row = butlerRows().find(r => r.agentId === agentId)
       if (!row) return { ok: false, error: 'not_found' }

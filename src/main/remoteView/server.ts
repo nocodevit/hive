@@ -64,6 +64,8 @@ export interface ViewSource {
   compact(agentId: string): Result
   /** Installs the newest Hive; answers once staged, then Hive restarts. */
   update(): Promise<{ ok: boolean; error?: string; state?: 'latest' | 'installing'; version?: string }>
+  /** The running Hive and a newer one seen by the update check. */
+  hive(): { version: string; update?: string }
   answer(agentId: string, requestId: string, answers: unknown): Result
   permit(agentId: string, requestId: string, allow: boolean): Result
   approve(id: string, ok: boolean): Promise<Result>
@@ -278,7 +280,7 @@ export function createViewHandler(deps: HandlerDeps) {
       if (req.method !== 'GET') return json(405, { ok: false, error: 'method' })
       if (path.startsWith('/api/')) {
         if (!deps.pairing.check(cookieToken(req.headers.cookie))) return json(401, { ok: false, error: 'not_paired' })
-        if (path === '/api/agents') return json(200, { ok: true, agents: deps.source.agents(), approvals: deps.source.approvals(), closed: deps.source.closed(), replies: deps.replies(), machine: deps.machine || 'Mac' })
+        if (path === '/api/agents') return json(200, { ok: true, agents: deps.source.agents(), approvals: deps.source.approvals(), closed: deps.source.closed(), replies: deps.replies(), machine: deps.machine || 'Mac', hive: deps.source.hive() })
         if (path === '/api/todos') return json(200, { ok: true, todos: deps.source.todos() })
         if (path === '/api/chat') {
           const chat = deps.source.chat(url.searchParams.get('agentId') || '', url.searchParams.get('lite') === '1')

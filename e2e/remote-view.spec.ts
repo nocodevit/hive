@@ -232,8 +232,22 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.unroute('**/api/agents')
   await phone.getByRole('button', { name: 'Back to agents' }).click()
   // Update from the phone: asks first; says when Hive is already newest.
-  const upd = phone.getByRole('banner').getByRole('button', { name: 'Update' })
+  const upd = phone.getByRole('banner').getByRole('button', { name: 'Update Hive' })
   await expect(upd).toBeVisible()
+  await expect(phone.getByRole('banner')).toContainText(/v\d+\.\d+\.\d+/)
+  if (process.env.RV_SHOTS) {
+    await phone.emulateMedia({ colorScheme: 'dark' }); await phone.screenshot({ path: join(process.env.RV_SHOTS, 'top-dark.png'), clip: { x: 0, y: 0, width: 390, height: 120 } })
+    await phone.emulateMedia({ colorScheme: 'light' }); await phone.screenshot({ path: join(process.env.RV_SHOTS, 'top-light.png'), clip: { x: 0, y: 0, width: 390, height: 120 } })
+  }
+  // A newer Hive seen by the update check: the button names it.
+  await phone.route('**/api/agents', async route => { const j = await (await route.fetch()).json(); j.hive = { ...j.hive, update: '9.9.9' }; await route.fulfill({ json: j }) })
+  await expect(phone.getByRole('banner').getByRole('button', { name: 'Update Hive to v9.9.9' })).toBeVisible()
+  if (process.env.RV_SHOTS) {
+    await phone.emulateMedia({ colorScheme: 'dark' }); await phone.screenshot({ path: join(process.env.RV_SHOTS, 'top-new-dark.png'), clip: { x: 0, y: 0, width: 390, height: 120 } })
+    await phone.emulateMedia({ colorScheme: 'light' }); await phone.screenshot({ path: join(process.env.RV_SHOTS, 'top-new-light.png'), clip: { x: 0, y: 0, width: 390, height: 120 } })
+  }
+  await phone.unroute('**/api/agents')
+  await expect(phone.getByRole('banner').getByRole('button', { name: 'Update Hive', exact: true })).toBeVisible()
   const updates: unknown[] = []
   await phone.route('**/api/update', async route => { updates.push(1); await route.fulfill({ json: { ok: true, state: 'latest', version: '2.46.2' } }) })
   phone.once('dialog', d => void d.dismiss())

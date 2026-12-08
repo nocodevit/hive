@@ -62,6 +62,12 @@ export function saveState(state: UpdaterState): void {
   } catch { /* best effort */ }
 }
 
+/** The newer version the last check saw, if any (the update window's own record). */
+export function knownUpdate(current: string): string | undefined {
+  const tag = loadState().lastSeenTag
+  return tag && compareVersions(tag, current) > 0 ? tag.replace(/^v/, '') : undefined
+}
+
 /**
  * Fetch latest release metadata from GitHub. Returns null on any network
  * or parse failure (caller decides how to surface).
