@@ -235,6 +235,7 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   const upd = phone.getByRole('banner').getByRole('button', { name: 'Update Hive' })
   await expect(upd).toBeVisible()
   await expect(phone.getByRole('banner')).toContainText(/v\d+\.\d+\.\d+/)
+  await expect(phone.getByRole('banner').getByText(new URL(BASE).host).locator('visible=true')).toBeVisible()
   if (process.env.RV_SHOTS) {
     await phone.emulateMedia({ colorScheme: 'dark' }); await phone.screenshot({ path: join(process.env.RV_SHOTS, 'top-dark.png'), clip: { x: 0, y: 0, width: 390, height: 120 } })
     await phone.emulateMedia({ colorScheme: 'light' }); await phone.screenshot({ path: join(process.env.RV_SHOTS, 'top-light.png'), clip: { x: 0, y: 0, width: 390, height: 120 } })
@@ -279,6 +280,7 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await menu.getByRole('searchbox', { name: 'Search projects or agents' }).fill('ali')
   await expect(menu.getByRole('link', { name: /Alice/ })).toBeVisible()
   await expect(menu.getByRole('link', { name: /Cody/ })).toHaveCount(0)
+  await expect(phone.getByRole('banner').getByText(new URL(BASE).host).locator('visible=true')).toBeVisible()
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'search-wide.png') })
   await menu.getByRole('searchbox', { name: 'Search projects or agents' }).fill('')
   await expect(menu.getByRole('link', { name: /Cody/ })).toBeVisible()

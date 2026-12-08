@@ -147,16 +147,17 @@
     const top = el('header', 'top')
     const brand = el('a', 'brand'); brand.href = '#/'; brand.setAttribute('aria-label', 'Hive home'); brand.append(el('span', 'logo', 'H'), el('span', '', 'Hive'))
     const mac = el('div', 'mac'), pill = el('span', 'macpill'), live = el('i', 'live'), macName = el('b', '', '…'), mode = el('span', 'mode', 'Controlling'), status = el('span', 'status', 'Connecting')
-    pill.title = location.host
+    const host = el('code', 'host', location.host); host.title = 'This page’s address'
     status.setAttribute('role', 'status')
-    pill.append(live, macName, mode, status)
+    pill.append(live, macName, host, mode, status)
     const hiveChip = el('span', 'hivever'), ver = el('span', 'ver'), upd = el('button', 'upd'), updLabel = el('span', '', 'Update')
     hiveChip.hidden = true
     upd.type = 'button'; upd.hidden = true
     upd.append(icon('up'), updLabel)
     upd.onclick = () => void update()
     hiveChip.append(ver, upd)
-    mac.append(pill, hiveChip, liteSwitch())
+    const hostLine = el('code', 'hostline', location.host)
+    mac.append(pill, hiveChip, liteSwitch(), hostLine)
     const big = el('h1', 'big', 'Hive')
     top.append(brand, mac, big)
 
