@@ -7,6 +7,19 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.47.1] — 2026-12-08
+
+##### Remote View
+- **See which Hive you are on.** The top bar shows the Hive version. When a newer one is out, the Update button turns violet and names it.
+- **Update button you can see.** It was nearly invisible in dark mode; now it stands out in both themes.
+- **A cleaner look.** Cards, buttons, avatars, the tab bar and notices have more depth and contrast, especially in dark mode. On wide screens a chat's header lines up with its messages.
+
+##### Fixes
+- **Questions no longer cover the chat.** A question or permission card now sits at the end of the conversation and scrolls with it.
+- **The page address is back** in the top bar (under the title on a phone).
+
+---
+
 ## [2.47.0] — 2026-12-07
 
 ##### Update without being at the Mac
