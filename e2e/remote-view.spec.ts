@@ -188,7 +188,7 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await expect(main.getByText('Loading…')).toBeHidden()
   hold = false
   await phone.unroute('**/api/chat**')
-  const lite = phone.getByRole('region', { name: 'Chat' }).getByRole('switch', { name: 'Light mode: final answers only' })
+  const lite = phone.getByRole('region', { name: 'Chat' }).getByRole('switch', { name: 'Lite mode: final answers only' })
   await expect(lite).toHaveAttribute('aria-checked', 'false')
   const liteReq = phone.waitForRequest(r => r.url().includes('/api/chat') && r.url().includes('lite=1'))
   await lite.click()

@@ -21,7 +21,7 @@
   let undo = null, undoTimer = 0
   // Chats seen this visit, so going back to one shows it at once (then only changes are fetched).
   const chats = {}
-  // Light mode: only the owner's messages and each turn's final answer come over the wire.
+  // Lite mode: only the owner's messages and each turn's final answer come over the wire.
   let lite = false
   try { lite = localStorage.getItem('hive-lite') === '1' } catch { /* private mode */ }
   const chatKey = id => id + (lite ? '|lite' : '')
@@ -107,9 +107,9 @@
 
   const switches = []
   function liteSwitch() {
-    const b = el('button', 'lite'); b.type = 'button'; b.setAttribute('role', 'switch'); b.setAttribute('aria-label', 'Light mode: final answers only')
-    b.title = 'Light mode: only final answers, no tool steps'
-    b.append(el('span', 'knob'), el('span', '', 'Light'))
+    const b = el('button', 'lite'); b.type = 'button'; b.setAttribute('role', 'switch'); b.setAttribute('aria-label', 'Lite mode: final answers only')
+    b.title = 'Lite mode: only final answers, no tool steps'
+    b.append(el('span', 'knob'), el('span', '', 'Lite'))
     b.onclick = () => {
       lite = !lite
       try { localStorage.setItem('hive-lite', lite ? '1' : '0') } catch { /* private mode */ }
@@ -237,6 +237,7 @@
     const changed = next.kind !== view.kind || next.id !== view.id
     if (changed && ui && view.kind === 'chat' && chats[chatKey(view.id)]) chats[chatKey(view.id)].scroll = ui.scroll.scrollTop
     view = next
+    if (view.kind === 'chat') unread.delete(view.id)
     if (!ui) return
     if (changed) {
       version = ''; ui.problem = ''; keys.page = ''
@@ -299,10 +300,11 @@
     a.append(t)
     if (opts.count) a.append(el('span', 'count' + (opts.hot ? ' hot' : ''), String(opts.count)))
     if (opts.current) a.setAttribute('aria-current', 'page')
+    if (opts.unread) { a.classList.add('unread'); a.setAttribute('aria-label', text + ', new reply') }
     return a
   }
   function drawSide() {
-    const key = JSON.stringify([agents.map(a => [a.agentId, a.agent, a.project, a.state]), approvals.length, openTodos().length, view, query])
+    const key = JSON.stringify([agents.map(a => [a.agentId, a.agent, a.project, a.state, unread.has(a.agentId)]), approvals.length, openTodos().length, view, query])
     if (key === keys.side) return
     keys.side = key
     const cur = (k, id) => view.kind === k && (!id || view.id === id)
@@ -312,13 +314,13 @@
       navLink('#/todos', 'Todos', { icon: 'todo', count: openTodos().length, current: cur('todos') })
     ]
     const b = butlerRow(), s = shown()
-    if (b && (!s || s.agents.has('butler'))) out.push(navLink(agentHash('butler'), 'Butler', { icon: 'butler', sub: STATE[b.state], current: cur('chat', 'butler') }))
+    if (b && (!s || s.agents.has('butler'))) out.push(navLink(agentHash('butler'), 'Butler', { icon: 'butler', sub: STATE[b.state], current: cur('chat', 'butler'), unread: unread.has('butler') }))
     const vis = visibleAgents()
     for (const [state, text] of GROUPS) {
       const rows = others(state, vis)
       if (!rows.length) continue
       out.push(el('div', 'label', text + ' · ' + rows.length))
-      for (const a of rows) out.push(navLink(agentHash(a.agentId), a.agent, { agent: a, sub: a.project, current: cur('chat', a.agentId) }))
+      for (const a of rows) out.push(navLink(agentHash(a.agentId), a.agent, { agent: a, sub: a.project, current: cur('chat', a.agentId), unread: unread.has(a.agentId) }))
     }
     if (s && !s.agents.size) out.push(el('div', 'nomatch', 'No project or agent matches.'))
     const keep = ui.sideList.scrollTop
@@ -486,6 +488,25 @@
     } catch { say('Not updated. Try again.') }
     finally { updating = false; paintHive() }
   }
+  // Replies that land while this device is on another page: a toast with Open, and a mark on the agent.
+  const unread = new Set(), heard = {}
+  function noticeReplies() {
+    for (const a of agents) {
+      const now = a.reply || '', before = heard[a.agentId]
+      if (before === undefined) { heard[a.agentId] = now; continue }
+      if (a.state === 'working' || !now || now === before) continue
+      heard[a.agentId] = now
+      if (!(outbox[a.agentId] || []).length) continue
+      if (view.kind === 'chat' && view.id === a.agentId && !document.hidden) continue
+      unread.add(a.agentId)
+      clearTimeout(undoTimer); undo = null
+      const open = el('button', 'linkbtn', 'Open')
+      open.onclick = () => { hideUndo(); go(agentHash(a.agentId)) }
+      ui.toast.replaceChildren(el('span', '', a.agent + ' replied · ' + a.reply), open)
+      ui.toast.hidden = false
+      undoTimer = setTimeout(hideUndo, 8000)
+    }
+  }
   function hideUndo() { clearTimeout(undoTimer); undo = null; if (ui) ui.toast.hidden = true }
   function closedRow(x) {
     const r = el('div', 'row closed')
@@ -517,7 +538,7 @@
   }
 
   function agentRow(a, own) {
-    const b = el('button', 'row' + (own ? ' card' : ''))
+    const b = el('button', 'row' + (own ? ' card' : '') + (unread.has(a.agentId) ? ' unread' : ''))
     const v = el('span', 'av'); v.append(el('span', '', initial(a.agent)), dot(a.state))
     const t = el('span', 'rt'), n = el('span', 'rn')
     n.append(el('b', '', a.agent), el('span', '', a.project))
@@ -533,6 +554,7 @@
     else line = [a.task, a.reply].filter(Boolean).join(' · ') || (a.state === 'off' ? 'Send a message to start it' : '')
     if (line) t.append(el('span', 'rs' + (ask ? ' ask' : ''), line))
     b.append(v, t, icon('chev', 'chev'))
+    if (unread.has(a.agentId)) b.setAttribute('aria-label', a.agent + ', new reply')
     b.onclick = () => go(agentHash(a.agentId))
     return b
   }
@@ -822,7 +844,7 @@
         get('/api/todos')
       ])
       if (my !== seq || !ui) return
-      agents = a.agents; approvals = a.approvals; closed = a.closed || []; replies = a.replies; machine = a.machine || machine; todos = t.todos
+      agents = a.agents; noticeReplies(); approvals = a.approvals; closed = a.closed || []; replies = a.replies; machine = a.machine || machine; todos = t.todos
       ui.stale.hidden = true
       ui.status.textContent = 'Live'; ui.live.className = 'live on'
       hive = a.hive || hive

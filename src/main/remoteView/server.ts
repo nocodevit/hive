@@ -39,9 +39,11 @@ type ChatItem = ViewChat['items'][number]
 export function liteItems(items: ChatItem[]): ChatItem[] {
   const out: ChatItem[] = []
   let last: ChatItem | null = null
+  // A turn ends at its result, so messages sent in a row each keep their own answer.
   for (const i of items) {
     if (i.role === 'user') { if (last) out.push(last); last = null; out.push(i) }
     else if (i.role === 'assistant') last = i
+    else if (i.role === 'result') { if (last) out.push(last); last = null }
   }
   if (last) out.push(last)
   return out

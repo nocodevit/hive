@@ -243,7 +243,7 @@ describe('http', () => {
   })
 })
 
-describe('light mode', () => {
+describe('lite mode', () => {
   it('keeps the owner messages and the last answer of each turn, no tool steps', () => {
     const items = [
       { role: 'user', text: 'a' }, { role: 'assistant', text: 'thinking' }, { role: 'tool', text: 'Bash · ls' }, { role: 'assistant', text: 'done a' }, { role: 'result', text: 'turn complete' },
@@ -252,6 +252,15 @@ describe('light mode', () => {
     ]
     expect(liteItems(items)).toEqual([{ role: 'user', text: 'a' }, { role: 'assistant', text: 'done a' }, { role: 'user', text: 'b' }, { role: 'user', text: 'c' }, { role: 'assistant', text: 'so far' }])
     expect(liteItems([])).toEqual([])
+  })
+  it('messages sent in a row each keep their answer: a turn ends at its result', () => {
+    const items = [
+      { role: 'user', text: 'one' }, { role: 'user', text: 'two' }, { role: 'user', text: 'three' },
+      { role: 'assistant', text: 'on one' }, { role: 'assistant', text: 'reply one' }, { role: 'result', text: 'turn complete' },
+      { role: 'assistant', text: 'reply two' }, { role: 'result', text: 'turn complete' },
+      { role: 'tool', text: 'Read' }, { role: 'assistant', text: 'reply three' }
+    ]
+    expect(liteItems(items).map(i => i.text)).toEqual(['one', 'two', 'three', 'reply one', 'reply two', 'reply three'])
   })
 })
 
