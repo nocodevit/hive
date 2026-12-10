@@ -7,6 +7,17 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.47.3] — 2026-12-10
+
+##### Remote View
+- **Replies reach you on any page.** When an agent you wrote to answers while you are in another chat or list, a notice says so (with Open), and the agent is marked until you look.
+- **Lite is called Lite.** The switch that shows only your messages and final answers now reads Lite.
+
+##### Fixes
+- **Every message keeps its answer in Lite.** Sending several messages in a row no longer hides the earlier answers behind the last one.
+
+---
+
 ## [2.47.2] — 2026-12-08
 
 ##### Remote View
