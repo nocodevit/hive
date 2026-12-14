@@ -27,6 +27,15 @@ export function todoFromApproval(a: Pick<Approval, 'id' | 'kind' | 'title' | 'su
   }
 }
 
+/** "+ Todo" and Discuss: the card becomes a todo, or the note goes on the one it already has. */
+export function cardTodo(s: TodoStore, a: Approval, note?: string) {
+  const existing = s.openByRef('approvalId', a.id)[0]
+  if (existing) { if (note) s.event(existing.id, { who: 'owner', kind: 'note', text: note }); return s.get(existing.id) }
+  const t = s.add(todoFromApproval(a, 'owner'))
+  if (t && note) s.event(t.id, { who: 'owner', kind: 'action', text: note })
+  return t ? s.get(t.id) : null
+}
+
 /** A card left the queue: say what happened on every todo about it; an answered one is done. */
 export function noteApprovalOutcome(store: TodoStore, a: Pick<Approval, 'id' | 'status' | 'draft' | 'error' | 'kind'>): void {
   for (const t of store.openByRef('approvalId', a.id)) {
@@ -68,12 +77,6 @@ export function registerTodosIpc(d: {
   h('todos:fromApproval', (_e, id: unknown, note: unknown) => {
     if (typeof id !== 'string') return null
     const a = d.approvals.get(id)
-    if (!a) return null
-    const s = d.store()
-    const existing = s.openByRef('approvalId', id)[0]
-    if (existing) { if (typeof note === 'string' && note) s.event(existing.id, { who: 'owner', kind: 'note', text: note }); return done(s.get(existing.id)) }
-    const t = s.add(todoFromApproval(a, 'owner'))
-    if (t && typeof note === 'string' && note) s.event(t.id, { who: 'owner', kind: 'action', text: note })
-    return done(t ? s.get(t.id) : null)
+    return a ? done(cardTodo(d.store(), a, typeof note === 'string' ? note : undefined)) : null
   })
 }

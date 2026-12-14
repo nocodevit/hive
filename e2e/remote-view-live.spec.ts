@@ -70,7 +70,8 @@ test.afterAll(async () => {
 })
 
 test('start from the phone, allow a tool, question out, answer in', async () => {
-  await phone.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name: /Agents/ }).click()
+  await phone.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name: /Home/ }).click()
+  await phone.getByRole('link', { name: 'Search', exact: true }).click()
   await phone.getByRole('button', { name: /Missy/ }).click()
   await phone.getByLabel('Message').fill('paint the wall')
   await phone.getByRole('button', { name: 'Start', exact: true }).click()

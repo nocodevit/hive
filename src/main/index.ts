@@ -815,7 +815,9 @@ import { registerButlerFeishuAgentIpc, feishuOwner, registerButlerCalendarIpc, s
 import { jiraBrowseBase, rememberJiraBase, withJiraLinks } from './jiraRest'
 import { newSkillUpdates } from './butlerSkills'
 import { createTodoStore, type TodoStore } from './butlerTodos'
-import { noteApprovalOutcome, registerTodosIpc } from './butlerTodosIpc'
+import { cardTodo, noteApprovalOutcome, registerTodosIpc } from './butlerTodosIpc'
+import { discussCard, historyDiscussText } from '../shared/approval-card'
+import { viewApproval } from './remoteView/approvalView'
 const JIRA_READ_TOOLS = new Set(['jira_search', 'jira_get_issue', 'jira_get_transitions', 'jira_get_user_profile'])
 // Approved Jira changes (status fixes from answers, later handle-jira) run through the
 // owner's own Jira MCP server; the model never holds these write tools.
@@ -987,16 +989,36 @@ const remoteView = createRemoteView({
         }
       })]
     },
-    approvals: () => approvals.pending().map(a => ({ id: a.id, kind: a.kind, title: a.title, subtitle: a.subtitle, draft: a.draft.slice(0, 4000), action: a.action })),
-    approve: async (id, ok) => {
+    approvals: () => withJiraLinks(approvals.pending(), jiraBrowseBase(butlerDir(DATA_DIR))).map(a => viewApproval(a, todos.openByRef('approvalId', a.id).length > 0)),
+    approve: async (id, ok, draft) => {
       if (!approvals.pending().some(a => a.id === id)) return { ok: false, error: 'already_answered' }
-      return ok ? approvals.approve(id) : approvals.reject(id) ? { ok: true } : { ok: false, error: 'already_answered' }
+      return ok ? approvals.approve(id, draft) : approvals.reject(id) ? { ok: true } : { ok: false, error: 'already_answered' }
+    },
+    discuss: async (id, agentId) => {
+      const found = approvals.get(id)
+      if (!found) return { ok: false, error: 'not_pending' }
+      const [card] = withJiraLinks([found], jiraBrowseBase(butlerDir(DATA_DIR)))
+      const text = card.status === 'pending' ? discussCard(card) : historyDiscussText(card)
+      const to = agentId ? butlerRows().find(r => r.agentId === agentId) : undefined
+      if (agentId && !to) return { ok: false, error: 'no_such_agent' }
+      const r = to ? await deliverToAgent(to.agentId, text) : await deliverToButler(text)
+      // As in Hive: a waiting card taken to a chat is followed up in Todo.
+      if (r.ok && card.status === 'pending') cardTodo(todos, found, to ? `Dispatched to ${to.agent} (${to.project})` : 'Discussed in Chat')
+      return r
+    },
+    answerCard: async (id, text) => {
+      const r = await butlerRoutines.answerMail(id, text)
+      return r.ok ? { ok: true } : { ok: false, error: r.error }
+    },
+    cardTodo: id => {
+      const a = approvals.get(id)
+      return a && cardTodo(todos, a) ? { ok: true } : { ok: false, error: 'not_pending' }
     },
     closed: () => {
       const since = Date.now() - 7 * 86_400_000
       return approvals.history().filter(a => (a.resolvedAt ?? a.createdAt) >= since).slice(0, 50).map(a => ({
         id: a.id, kind: a.kind, title: a.title, subtitle: a.subtitle, status: a.status as 'approved' | 'rejected' | 'failed',
-        at: a.resolvedAt ?? a.createdAt, by: a.closed?.by, error: a.error?.slice(0, 200)
+        at: a.resolvedAt ?? a.createdAt, by: a.closed?.by, error: a.error?.slice(0, 200), why: a.closed?.why, draft: a.draft.slice(0, 600)
       }))
     },
     reopen: id => approvals.reopen(id) ? { ok: true } : { ok: false, error: 'already_answered' },

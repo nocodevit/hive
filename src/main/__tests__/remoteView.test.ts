@@ -62,17 +62,20 @@ describe('http', () => {
   const send = vi.fn(async (_id: string, _t: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
   const permit = vi.fn((_a: string, _r: string, _y: boolean): { ok: boolean; error?: string } => ({ ok: true }))
   const todo = vi.fn((): { ok: boolean; error?: string } => ({ ok: true }))
-  const approve = vi.fn(async (_id: string, _ok: boolean): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
+  const discuss = vi.fn(async (_id: string, _to?: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
+  const answerCard = vi.fn(async (_id: string, _t: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
+  const cardTodo = vi.fn((_id: string): { ok: boolean; error?: string } => ({ ok: true }))
+  const approve = vi.fn(async (_id: string, _ok: boolean, _draft?: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
   const reopen = vi.fn((_id: string): { ok: boolean; error?: string } => ({ ok: true }))
   const compact = vi.fn((_id: string): { ok: boolean; error?: string } => ({ ok: true }))
   const setNote = vi.fn(async (_id: string, _n: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
   const update = vi.fn(async (): Promise<{ ok: boolean; error?: string; state?: 'latest' | 'installing'; version?: string }> => ({ ok: true, state: 'latest', version: '2.46.2' }))
   const closed = [{ id: 'c1', kind: 'email.reply', title: 'Old reply', subtitle: 'email', status: 'rejected' as const, at: 5, by: 'owner' as const }]
   beforeEach(async () => {
-    replies = false; todo.mockClear(); send.mockClear(); permit.mockClear(); approve.mockClear(); reopen.mockClear(); compact.mockClear(); update.mockClear(); setNote.mockClear(); p = pairing()
+    replies = false; todo.mockClear(); send.mockClear(); permit.mockClear(); approve.mockClear(); reopen.mockClear(); compact.mockClear(); update.mockClear(); setNote.mockClear(); discuss.mockClear(); answerCard.mockClear(); cardTodo.mockClear(); p = pairing()
     const h = createViewHandler({
       hosts: () => [`127.0.0.1:${port}`], replies: () => replies, pairing: p, files: { '/': { type: 'text/html', body: 'page' } },
-      source: { agents: () => [], approvals: () => [], closed: () => closed, reopen, compact, update, setNote, hive: () => ({ version: '2.47.0', update: '2.48.0' }), send, answer, permit, approve, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: (id, lite) => (id === 'a1' ? { agent: 'Bob', version: lite ? 'v1-lite' : 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
+      source: { agents: () => [], approvals: () => [], closed: () => closed, reopen, compact, update, setNote, hive: () => ({ version: '2.47.0', update: '2.48.0' }), send, answer, permit, approve, discuss, answerCard, cardTodo, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: (id, lite) => (id === 'a1' ? { agent: 'Bob', version: lite ? 'v1-lite' : 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
     })
     server = createServer((q, s) => void h(q, s))
     await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()))
@@ -161,7 +164,7 @@ describe('http', () => {
     approve.mockResolvedValueOnce({ ok: false, error: 'not_pending' })
     expect((await go('/api/approve', { origin, cookie }, card)).status).toBe(409)
     expect((await go('/api/approve', { origin, cookie }, card)).status).toBe(200)
-    expect(approve).toHaveBeenCalledWith('ap1', true)
+    expect(approve).toHaveBeenCalledWith('ap1', true, undefined)
   })
   it('closed cards: listed with the agents; reopen only when control is on', async () => {
     const origin = `http://127.0.0.1:${port}`
@@ -195,6 +198,29 @@ describe('http', () => {
     expect(JSON.parse((await go({ origin, cookie }, { agentId: 'a1' })).text).error).toBe('busy')
     expect((await go({ origin, cookie }, { agentId: 'a1' })).status).toBe(200)
     expect(compact).toHaveBeenLastCalledWith('a1')
+  })
+  it('card: edited text, discuss, answer and todo; only when paired, allowed and from this page', async () => {
+    const origin = `http://127.0.0.1:${port}`
+    const go = (path: string, headers: Record<string, string>, b: unknown) => call(path, { method: 'POST', headers, body: JSON.stringify(b) })
+    const talk = { op: 'discuss', id: 'ap1' }
+    expect((await go('/api/card', { origin }, talk)).status).toBe(401)
+    const cookie = (await pair()).headers['set-cookie'][0].split(';')[0]
+    expect((await go('/api/card', { origin, cookie }, talk)).status).toBe(403)
+    replies = true
+    expect((await go('/api/card', { cookie }, talk)).status).toBe(403)
+    for (const bad of [{ op: 'discuss' }, { op: 'x', id: 'ap1' }, { op: 'answer', id: 'ap1', text: ' ' }, { op: 'discuss', id: 'ap1', agentId: 5 }]) expect((await go('/api/card', { origin, cookie }, bad)).status).toBe(400)
+    expect((await go('/api/approve', { origin, cookie }, { id: 'ap1', ok: true, draft: 7 })).status).toBe(400)
+    expect(discuss).not.toHaveBeenCalled(); expect(answerCard).not.toHaveBeenCalled(); expect(approve).not.toHaveBeenCalled()
+    expect((await go('/api/card', { origin, cookie }, talk)).status).toBe(200)
+    expect(discuss).toHaveBeenLastCalledWith('ap1', undefined)
+    await go('/api/card', { origin, cookie }, { ...talk, agentId: 'a1' })
+    expect(discuss).toHaveBeenLastCalledWith('ap1', 'a1')
+    await go('/api/card', { origin, cookie }, { op: 'answer', id: 'ap1', text: ' Yes, Friday ' })
+    expect(answerCard).toHaveBeenCalledWith('ap1', 'Yes, Friday')
+    await go('/api/card', { origin, cookie }, { op: 'todo', id: 'ap1' })
+    expect(cardTodo).toHaveBeenCalledWith('ap1')
+    await go('/api/approve', { origin, cookie }, { id: 'ap1', ok: true, draft: 'My words' })
+    expect(approve).toHaveBeenLastCalledWith('ap1', true, 'My words')
   })
   it('note: only when paired, allowed and from this page; trimmed, empty removes it', async () => {
     const origin = `http://127.0.0.1:${port}`

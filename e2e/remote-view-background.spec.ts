@@ -65,7 +65,8 @@ test.afterAll(async () => {
 const open = async (name: string) => {
   const back = phone.getByRole('button', { name: 'Back to agents' })
   if (await back.isVisible()) await back.click()
-  await phone.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name: /Agents/ }).click()
+  await phone.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name: /Home/ }).click()
+  await phone.getByRole('link', { name: 'Search', exact: true }).click()
   await phone.getByRole('button', { name: new RegExp(name) }).click()
   await expect(phone.getByRole('region', { name: 'Chat' })).toBeVisible()
 }
@@ -91,7 +92,8 @@ test('other chats keep receiving: the reply is already there on the way back', a
   // No chat request gets through now: what shows was received in the background.
   await phone.route('**/api/chat**', r => r.abort())
   await phone.getByRole('button', { name: 'Back to agents' }).click()
-  await phone.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name: /Agents/ }).click()
+  await phone.getByRole('navigation', { name: 'Tabs' }).getByRole('link', { name: /Home/ }).click()
+  await phone.getByRole('link', { name: 'Search', exact: true }).click()
   await phone.getByRole('button', { name: 'Ann, new reply' }).click()
   await expect(chat().getByText('Reply to hello Ann')).toBeVisible()
   await phone.unroute('**/api/chat**')

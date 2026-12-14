@@ -59,9 +59,25 @@ export interface ViewTodo {
   assignee?: { agentId: string; agent: string; project: string }
   work?: { state: string; text: string }
 }
-export interface ViewApproval { id: string; kind: string; title: string; subtitle: string; draft: string; action: string }
+/** An Approve card as Hive's own list shows it; the rules are shared/approval-card.ts. */
+export interface ViewApproval {
+  id: string; kind: string; title: string; subtitle: string; draft: string; action: string; createdAt?: number
+  name?: string; rest?: string; source?: string
+  /** The owner must decide (else it is ready to send). */
+  needs?: boolean
+  /** Answered with a line to Butler, who writes the reply. */
+  decide?: boolean
+  /** May go out without a text. */
+  bare?: boolean
+  about?: string; them?: string; sent?: string; sentBy?: string; call?: string
+  /** Assign: the agent and others that could. */
+  agent?: string; others?: string[]
+  /** The Jira ticket. */
+  link?: { key: string; url: string }
+  edited?: number; inTodo?: boolean
+}
 /** A card closed this week: approved, dismissed or failed. */
-export interface ViewClosed { id: string; kind: string; title: string; subtitle: string; status: 'approved' | 'rejected' | 'failed'; at: number; by?: 'owner' | 'butler'; error?: string }
+export interface ViewClosed { id: string; kind: string; title: string; subtitle: string; status: 'approved' | 'rejected' | 'failed'; at: number; by?: 'owner' | 'butler'; error?: string; why?: string; draft?: string }
 type Result = { ok: boolean; error?: string }
 export interface ViewSource {
   agents(): ViewAgent[]
@@ -78,7 +94,12 @@ export interface ViewSource {
   hive(): { version: string; update?: string }
   answer(agentId: string, requestId: string, answers: unknown): Result
   permit(agentId: string, requestId: string, allow: boolean): Result
-  approve(id: string, ok: boolean): Promise<Result>
+  approve(id: string, ok: boolean, draft?: string): Promise<Result>
+  /** Takes a card (waiting or closed) to Butler's chat, or to an agent's. */
+  discuss(id: string, agentId?: string): Promise<Result>
+  /** The owner's answer on a needs-you email card; Butler writes the reply. */
+  answerCard(id: string, text: string): Promise<Result>
+  cardTodo(id: string): Result
   closed(): ViewClosed[]
   reopen(id: string): Result
   todos(): ViewTodo[]
@@ -211,7 +232,7 @@ export function createViewHandler(deps: HandlerDeps) {
       const url = new URL(req.url || '/', 'http://view.local')
       const path = url.pathname
 
-      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer' || path === '/api/permit' || path === '/api/approve' || path === '/api/reopen' || path === '/api/todo' || path === '/api/compact' || path === '/api/note' || path === '/api/update') {
+      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer' || path === '/api/permit' || path === '/api/approve' || path === '/api/card' || path === '/api/reopen' || path === '/api/todo' || path === '/api/compact' || path === '/api/note' || path === '/api/update') {
         if (req.method !== 'POST') return json(405, { ok: false, error: 'method' })
         // Only this page may post: browsers always send Origin on a POST.
         const origin = req.headers.origin || ''
@@ -249,8 +270,22 @@ export function createViewHandler(deps: HandlerDeps) {
           return json(400, { ok: false, error: 'bad_request' })
         }
         if (path === '/api/approve') {
-          if (typeof body?.id !== 'string' || typeof body?.ok !== 'boolean') return json(400, { ok: false, error: 'bad_request' })
-          const r = await deps.source.approve(body.id, body.ok)
+          if (typeof body?.id !== 'string' || typeof body?.ok !== 'boolean' || (body.draft !== undefined && typeof body.draft !== 'string')) return json(400, { ok: false, error: 'bad_request' })
+          const r = await deps.source.approve(body.id, body.ok, body.draft)
+          return json(r.ok ? 200 : 409, r)
+        }
+        if (path === '/api/card') {
+          const bad = () => json(400, { ok: false, error: 'bad_request' })
+          if (typeof body?.id !== 'string') return bad()
+          let r: Result
+          if (body.op === 'discuss') {
+            if (body.agentId !== undefined && typeof body.agentId !== 'string') return bad()
+            r = await deps.source.discuss(body.id, body.agentId)
+          } else if (body.op === 'answer') {
+            if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 2000) return bad()
+            r = await deps.source.answerCard(body.id, body.text.trim())
+          } else if (body.op === 'todo') r = deps.source.cardTodo(body.id)
+          else return bad()
           return json(r.ok ? 200 : 409, r)
         }
         if (path === '/api/reopen') {

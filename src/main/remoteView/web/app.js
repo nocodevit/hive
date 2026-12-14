@@ -15,8 +15,8 @@
   const WORK = { sent: ['sent', 'working'], working: ['working', 'working'], quiet: ['no report', 'off'], needs_you: ['needs you', 'needs'], blocked: ['blocked', 'needs'], check: ['check it', 'needs'], stalled: ['gone quiet', 'off'] }
   const TITLES = { home: 'Hive', agents: 'Agents', approve: 'Approve', todos: 'Todos' }
   let lastChat = null, agents = [], approvals = [], closed = [], todos = [], replies = false, machine = '', drafts = {}, sending = {}, updating = false, hive = null, version = '', timer = 0, seq = 0, ui = null
-  let view = { kind: 'home', id: '' }, showDone = false, moved = false
-  const keys = { side: '', page: '', tabs: '' }
+  let view = { kind: 'home', id: '' }, showDone = false, moved = false, source = ''
+  const keys = { side: '', page: '', tabs: '', queue: '' }
   const busy = {}, errs = {}
   let undo = null, undoTimer = 0
   // Chats opened or written to this visit. Each keeps receiving while another page is open (syncChats).
@@ -60,7 +60,7 @@
     if (days < 7) return at.toLocaleDateString([], { weekday: 'short' })
     return at.toLocaleDateString([], { month: 'short', day: 'numeric' })
   }
-  const WHY = { replies_off: 'Control is off in Hive settings.', no_session: 'Could not start this chat. Is Hive open on the Mac?', already_answered: 'This was already answered.', bad_answer: 'Answer every question.', no_such_agent: 'This agent is gone.', not_pending: 'This was already handled.', in_progress: 'Still working on it…', no_executor: 'Hive cannot do this one yet.', bad_request: 'Check what you typed.', not_saved: 'Not saved. Is Hive open on the Mac?', busy: 'It is working. Compact when it stops.', not_found: 'This agent is gone.' }
+  const WHY = { replies_off: 'Control is off in Hive settings.', no_session: 'Could not start this chat. Is Hive open on the Mac?', already_answered: 'This was already answered.', bad_answer: 'Answer every question.', no_such_agent: 'This agent is gone.', not_pending: 'This was already handled.', in_progress: 'Still working on it…', no_executor: 'Hive cannot do this one yet.', bad_request: 'Check what you typed.', still_needs_you: 'Butler still needs you. See the question.', account_removed: 'This mail account is gone.', not_saved: 'Not saved. Is Hive open on the Mac?', busy: 'It is working. Compact when it stops.', not_found: 'This agent is gone.' }
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('')
   // POST to Hive; resolves to '' when done, null when unpaired, else the text to show.
   async function post(path, payload, ms) {
@@ -119,6 +119,13 @@
     }
     switches.push(b)
     return b
+  }
+  // An agent's cell: filled from below by the context it has used.
+  function avatar(a, cls) {
+    const v = el('span', 'av' + (cls ? ' ' + cls : '') + (a.agentId === 'butler' ? ' bt' : '') + (a.state === 'needs' ? ' needs' : ''))
+    if (typeof a.ctx === 'number') v.style.setProperty('--c', a.ctx + '%')
+    v.append(a.agentId === 'butler' ? icon('butler') : el('span', '', initial(a.agent)), dot(a.state))
+    return v
   }
   // Context used; the tier comes from Hive (its Compact button rule).
   const ctxTier = a => (a.ctxTier && a.ctxTier !== 'normal' ? ' ' + a.ctxTier : '')
@@ -199,10 +206,12 @@
     const shell = el('div', 'shell')
     const side = el('nav', 'side'); side.setAttribute('aria-label', 'Menu')
     const sideSearch = searchBox('side'), sideList = el('div', 'sidelist')
-    side.append(sideSearch, sideList)
+    const sideNav = el('div', 'sidenav')
+    side.append(sideNav, sideSearch, sideList)
     const agentSearch = searchBox('page')
     const main = el('main', 'page')
-    shell.append(side, main)
+    const queue = el('aside', 'queue'); queue.setAttribute('aria-label', 'Approve queue'); queue.hidden = true
+    shell.append(side, main, queue)
     const tabs = el('nav', 'tabs'); tabs.setAttribute('aria-label', 'Tabs')
 
     // Chat parts, made once so drafts and picks survive refreshes.
@@ -210,8 +219,7 @@
     const head = el('div', 'chathead')
     const back = el('button', 'back'); back.append(icon('back')); back.setAttribute('aria-label', 'Back to agents')
     back.onclick = () => { if (moved) history.back(); else go('#/') }
-    const av = el('span', 'av'), avText = el('span', ''), avDot = dot('off')
-    av.append(avText, avDot)
+    const av = el('span', 'av')
     const tbox = el('div', 'chattitle'), title = el('div', 'name'), sub = el('div', 'sub'), agentNote = el('button', 'agentnote'), meta = el('div', 'meta2')
     agentNote.type = 'button'; agentNote.hidden = true; agentNote.onclick = () => void editNote()
     meta.append(sub, agentNote); tbox.append(title, meta)
@@ -236,6 +244,10 @@
     form.append(box, row); form.hidden = true
     const scroll = el('div', 'scroll')
     scroll.append(msgs, sheet)
+    // A taller message box (or the keyboard) makes the chat shorter: the newest message stays in view.
+    scroll.onscroll = () => { if (scroll.clientHeight === seenHeight) stick = atBottom() }
+    let seenHeight = 0
+    new ResizeObserver(() => { seenHeight = scroll.clientHeight; if (stick) scroll.scrollTop = scroll.scrollHeight }).observe(scroll)
     card.append(scroll, note, form)
     chat.append(head, card)
 
@@ -243,8 +255,8 @@
     const stale = el('div', 'stale', 'Cannot reach Hive. Is the Mac awake and Hive open?'); stale.hidden = true; stale.setAttribute('role', 'alert')
     const toast = el('div', 'toast'); toast.hidden = true; toast.setAttribute('role', 'status')
     root.replaceChildren(top, stale, shell, tabs, toast)
-    ui = { toast, big, live, macName, hiveChip, ver, upd, updLabel, status, stale, side, sideSearch, sideList, agentSearch, main, tabs, list, chat, avText, avDot, title, sub, agentNote, compact: compactBtn, msgs, scroll, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
-    keys.side = keys.page = keys.tabs = ''
+    ui = { toast, big, live, macName, hiveChip, ver, upd, updLabel, status, stale, side, sideNav, sideSearch, sideList, queue, agentSearch, main, tabs, list, chat, av, title, sub, agentNote, compact: compactBtn, msgs, scroll, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
+    keys.side = keys.page = keys.tabs = keys.queue = ''
     paintLite()
   }
 
@@ -310,41 +322,69 @@
     document.title = (a ? a.agent + ' · ' : view.kind !== 'home' && TITLES[view.kind] ? TITLES[view.kind] + ' · ' : '') + 'Hive · ' + name
   }
 
-  function navLink(hash, text, opts = {}) {
-    const a = el('a', 'ni')
-    a.href = hash
-    if (opts.agent) { const v = el('span', 'av sm'); v.append(el('span', '', initial(opts.agent.agent)), dot(opts.agent.state)); a.append(v) }
-    else if (opts.icon) a.append(icon(opts.icon))
-    const t = el('span', 'nl'); t.append(el('span', 'nn', text)); if (opts.sub) t.append(el('small', '', opts.sub))
-    a.append(t)
-    if (opts.count) a.append(el('span', 'count' + (opts.hot ? ' hot' : ''), String(opts.count)))
-    if (opts.current) a.setAttribute('aria-current', 'page')
-    if (opts.unread) { a.classList.add('unread'); a.setAttribute('aria-label', text + ', new reply') }
+  function navLink(hash, text, name, count, current) {
+    const a = el('a', 'ni'); a.href = hash
+    a.append(icon(name), el('span', '', text))
+    if (count) a.append(el('span', 'count hot', String(count)))
+    if (current) a.setAttribute('aria-current', 'page')
     return a
   }
+  function agentLink(a) {
+    const l = el('a', 'al' + (a.state === 'needs' ? ' needs' : '') + (a.state === 'off' ? ' off' : '') + (unread.has(a.agentId) ? ' unread' : ''))
+    l.href = agentHash(a.agentId)
+    const t = el('span', 'rt'), n = el('span', 'rn'), end = el('span', 'alr')
+    n.append(el('b', '', a.agent), el('span', '', a.project || ''))
+    t.append(n, el('span', 'rs', gist(a).line || STATE[a.state]))
+    end.append(el('time', '', ago(a.updatedAt)))
+    if (typeof a.ctx === 'number') { const m = el('i', 'mt' + ctxTier(a)); m.style.setProperty('--c', a.ctx + '%'); m.title = 'Context ' + a.ctx + '% used'; end.append(m) }
+    l.append(avatar(a), t, end)
+    if (view.kind === 'chat' && view.id === a.agentId) l.setAttribute('aria-current', 'page')
+    if (unread.has(a.agentId)) l.setAttribute('aria-label', a.agent + ', new reply')
+    return l
+  }
+  // The counts filter the list under them.
+  let only = ''
   function drawSide() {
-    const key = JSON.stringify([agents.map(a => [a.agentId, a.agent, a.project, a.state, unread.has(a.agentId)]), approvals.length, openTodos().length, view, query])
+    const key = JSON.stringify([agents, [...unread], approvals.length, openTodos().length, view, query, only, Math.floor(Date.now() / 60000)])
     if (key === keys.side) return
     keys.side = key
-    const cur = (k, id) => view.kind === k && (!id || view.id === id)
-    const out = [
-      navLink('#/', 'Home', { icon: 'home', count: needCount(), hot: true, current: cur('home') }),
-      navLink('#/approve', 'Approve', { icon: 'approve', count: approvals.length, hot: true, current: cur('approve') }),
-      navLink('#/todos', 'Todos', { icon: 'todo', count: openTodos().length, current: cur('todos') })
-    ]
-    const b = butlerRow(), s = shown()
-    if (b && (!s || s.agents.has('butler'))) out.push(navLink(agentHash('butler'), 'Butler', { icon: 'butler', sub: STATE[b.state], current: cur('chat', 'butler'), unread: unread.has('butler') }))
-    const vis = visibleAgents()
+    const cur = k => view.kind === k
+    ui.sideNav.replaceChildren(
+      navLink('#/', 'Home', 'home', 0, cur('home') || cur('agents')),
+      navLink('#/approve', 'Approve', 'approve', approvals.length, cur('approve')),
+      navLink('#/todos', 'Todos', 'todo', openTodos().length, cur('todos'))
+    )
+    const s = shown(), vis = visibleAgents(), b = butlerRow(), focus = document.activeElement && document.activeElement.dataset.only
+    const tiles = el('div', 'tiles'); tiles.setAttribute('role', 'group'); tiles.setAttribute('aria-label', 'Filter agents')
     for (const [state, text] of GROUPS) {
-      const rows = others(state, vis)
-      if (!rows.length) continue
-      out.push(el('div', 'label', text + ' · ' + rows.length))
-      for (const a of rows) out.push(navLink(agentHash(a.agentId), a.agent, { agent: a, sub: a.project, current: cur('chat', a.agentId), unread: unread.has(a.agentId) }))
+      const n = others(state).length, t = el('button', 'tile' + (state === 'needs' && n ? ' hot' : '')); t.dataset.only = state
+      t.append(el('b', '', String(n)), el('span', '', text)); t.setAttribute('aria-pressed', String(only === state))
+      t.onclick = () => { only = only === state ? '' : state; drawSide() }
+      tiles.append(t)
     }
-    if (s && !s.agents.size) out.push(el('div', 'nomatch', 'No project or agent matches.'))
+    const rows = [...(b && !only && (!s || s.agents.has('butler')) ? [b] : []), ...GROUPS.filter(([state]) => !only || only === state).flatMap(([state]) => others(state, vis))]
+    const list = el('div', 'als'); list.append(...rows.map(agentLink))
+    if (!rows.length) list.append(el('div', 'nomatch', s && !s.agents.size ? 'No project or agent matches.' : 'None right now.'))
     const keep = ui.sideList.scrollTop
-    ui.sideList.replaceChildren(...out)
+    ui.sideList.replaceChildren(tiles, list)
     ui.sideList.scrollTop = keep
+    if (focus) ui.sideList.querySelector('[data-only="' + focus + '"]')?.focus()
+  }
+  // Wide: the cards stay beside the chat, so deciding never leaves it.
+  const roomy = matchMedia('(min-width:1240px)')
+  roomy.addEventListener('change', () => { if (ui) drawPage() })
+  const typing = box => box.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)
+  function drawQueue() {
+    const q = ui.queue, on = roomy.matches && view.kind !== 'approve' && approvals.length > 0
+    q.hidden = !on
+    if (!on) { if (q.firstChild) q.replaceChildren(); keys.queue = ''; return }
+    const key = JSON.stringify([approvals, replies, busy, errs, Math.floor(Date.now() / 60000)])
+    if (key === keys.queue || typing(q)) return
+    keys.queue = key
+    const keep = q.scrollTop, g = el('div', 'grid')
+    for (const ap of approvals) g.append(approvalCard(ap))
+    q.replaceChildren(label('To approve · ' + approvals.length, ['History', '#/approve']), g)
+    q.scrollTop = keep
   }
   function drawTabs() {
     const key = JSON.stringify([view, needCount(), approvals.length])
@@ -358,8 +398,7 @@
       return a
     }
     ui.tabs.replaceChildren(
-      tab('#/', 'Home', 'home', view.kind === 'home', needCount()),
-      tab('#/agents', 'Agents', 'agents', view.kind === 'agents'),
+      tab('#/', 'Home', 'home', view.kind === 'home' || view.kind === 'agents', needCount()),
       tab(agentHash('butler'), 'Butler', 'butler', view.kind === 'chat' && view.id === 'butler'),
       tab('#/approve', 'Approve', 'approve', view.kind === 'approve', approvals.length),
       tab('#/todos', 'Todos', 'todo', view.kind === 'todos')
@@ -367,13 +406,13 @@
   }
 
   function drawPage(searching) {
+    drawQueue()
     if (view.kind === 'chat') {
       if (ui.main.firstChild !== ui.chat) ui.main.replaceChildren(ui.chat)
       const a = agents.find(x => x.agentId === view.id)
       if (a) {
         ui.title.textContent = a.agent
-        ui.avText.textContent = initial(a.agent)
-        ui.avDot.className = 'dot ' + a.state
+        const v = avatar(a); ui.av.replaceWith(v); ui.av = v
         ui.sub.textContent = [a.project, STATE[a.state]].filter(Boolean).join(' · ')
         ui.agentNote.textContent = a.note || '+ Note'
         ui.agentNote.classList.toggle('none', !a.note)
@@ -390,11 +429,11 @@
       }
       return drawComposer()
     }
-    const key = JSON.stringify([view.kind, showDone, query, agents, approvals, view.kind === 'approve' ? closed : 0, view.kind === 'todos' ? todos : 0, replies, busy, errs, Math.floor(Date.now() / 60000)])
+    const key = JSON.stringify([view.kind, showDone, showOff, query, [...unread], roomy.matches, agents, approvals, view.kind === 'approve' ? closed : 0, view.kind === 'todos' ? todos : 0, replies, busy, errs, Math.floor(Date.now() / 60000)])
     if (key === keys.page && ui.main.firstChild === ui.list) return
     // Never rebuild under the owner's typing.
     const typingSearch = document.activeElement === ui.agentSearch
-    if (!searching && !typingSearch && ui.main.firstChild === ui.list && ui.list.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return
+    if (!searching && !typingSearch && ui.main.firstChild === ui.list && typing(ui.list)) return
     keys.page = key
     const keep = ui.list.scrollTop
     const out = view.kind === 'approve' ? approvePage() : view.kind === 'todos' ? todosPage() : view.kind === 'agents' ? agentsPage() : homePage()
@@ -407,36 +446,44 @@
   const pageHead = (title, sub) => { const h = el('div', 'pagehead'); h.append(el('h2', '', title), el('span', '', sub)); return h }
   const label = (text, link) => { const l = el('div', 'label', text); if (link) { const a = el('a', '', link[0]); a.href = link[1]; l.append(a) } return l }
 
-  function homePage() {
-    const n = needCount()
-    const out = [pageHead('Home', agents.length + ' agents' + (n ? ' · ' + n + ' need you' : ''))]
-    const sum = el('a', 'card sum'); sum.href = '#/agents'; sum.setAttribute('aria-label', 'All agents')
-    for (const [state, text] of GROUPS) {
-      const c = el('span', 'sumcell'), s = el('span', '')
-      s.append(dot(state), text)
-      const k = agents.filter(a => a.state === state).length
-      c.append(el('b', k ? '' : 'zero', String(k)), s)
-      sum.append(c)
+  let showOff = false
+  // One comb cell per agent: honey = context used, amber = waits for you, violet edge = new reply.
+  function cell(a) {
+    const b = el('a', 'cell ' + a.state + (a.agentId === 'butler' ? ' bt' : '') + (unread.has(a.agentId) ? ' new' : '')), t = el('span')
+    b.href = agentHash(a.agentId)
+    b.style.setProperty('--c', (a.ctx || 0) + '%')
+    t.append(a.agentId === 'butler' ? icon('butler') : dot(a.state), el('b', '', a.agent), el('small', '', a.compacting ? 'Compacting…' : a.state === 'needs' ? 'Needs you' : a.project || STATE[a.state]))
+    b.append(t)
+    b.setAttribute('aria-label', [a.agent, a.project, STATE[a.state], typeof a.ctx === 'number' ? 'context ' + a.ctx + '% used' : '', unread.has(a.agentId) ? 'new reply' : ''].filter(Boolean).join(', '))
+    return b
+  }
+  function comb() {
+    const on = [...others('needs'), ...others('working'), ...others('idle')], off = others('off')
+    // A small team fits whole; in a big one the agents that are off fold away.
+    const fold = on.length && on.length + off.length > 11, list = [...on, ...(fold && !showOff ? [] : off)]
+    const b = butlerRow(), box = el('div', 'comb')
+    // Rows of 2 and 3; Butler sits in the middle of the first row of 3.
+    if (b) list.splice(Math.min(3, list.length), 0, b)
+    for (let i = 0, n = 2; i < list.length; i += n, n = 5 - n) {
+      const row = el('div', 'cr'); row.append(...list.slice(i, i + n).map(cell)); box.append(row)
     }
-    out.push(sum)
-    const needs = agents.filter(a => a.state === 'needs').sort((a, b) => b.updatedAt - a.updatedAt)
-    if (needs.length || approvals.length) {
-      out.push(label('Needs you'))
-      const g = el('div', 'grid')
-      for (const a of needs) g.append(replies && a.permissions && a.permissions.length ? permCard(a, a.permissions[0], true) : agentRow(a, true))
-      for (const ap of approvals) g.append(approvalCard(ap))
-      out.push(g)
-    }
-    const working = others('working')
-    if (working.length) {
-      out.push(label('Working · ' + working.length, ['All agents', '#/agents']))
-      const g = el('div', 'grid')
-      for (const a of working) g.append(agentRow(a, true))
-      out.push(g)
-    }
-    if (!agents.length) out.push(el('div', 'card empty', 'No agents yet.'))
-    else if (!needs.length && !approvals.length && !working.length) out.push(label('All quiet', ['All agents', '#/agents']), el('div', 'card empty', 'Nothing needs you and nobody is working.'))
+    const out = [box]
+    if (fold && off.length) { const m = el('button', 'btn offs', showOff ? 'Hide off agents' : off.length + ' off'); m.setAttribute('aria-expanded', String(showOff)); m.onclick = () => { showOff = !showOff; redraw() }; out.push(m) }
     return out
+  }
+  function peek(av, title, line, hash) {
+    const p = el('a', 'peek'), t = el('span', 'rt'); p.href = hash
+    t.append(el('b', '', title), el('span', 'rs', line)); p.append(av, t, icon('chev', 'chev'))
+    return p
+  }
+  function homePage() {
+    const n = needCount(), out = [pageHead('Home', agents.length + ' agents' + (n ? ' · ' + n + ' need you' : ''))]
+    const g = el('div', 'peeks')
+    for (const a of agents.filter(a => a.state === 'needs').sort((a, b) => b.updatedAt - a.updatedAt)) g.append(replies && a.permissions && a.permissions.length ? permCard(a, a.permissions[0], true) : peek(avatar(a), a.agent, gist(a).line || 'Needs you', agentHash(a.agentId)))
+    if (approvals.length && !roomy.matches) { const v = el('span', 'av bt'); v.append(icon('approve')); g.append(peek(v, approvals.length + ' to approve', approvals.map(ap => ap.name).join(', '), '#/approve')) }
+    if (g.firstChild) out.push(g)
+    if (!agents.length) return [...out, el('div', 'card empty', 'No agents yet.')]
+    return [...out, label('Agents', ['Search', '#/agents']), ...comb()]
   }
   function agentsPage() {
     const out = [pageHead('Agents', agents.length + ' agents'), ui.agentSearch]
@@ -455,7 +502,7 @@
     else if (s && !s.agents.size) out.push(el('div', 'card empty', 'No project or agent matches.'))
     return out
   }
-  const dismissText = kind => kind === 'email.decide' ? '✕' : kind === 'dispatch.assign' ? 'Cancel' : 'Dismiss'
+  const dismissText = kind => kind === 'dispatch.assign' ? 'Cancel' : 'Dismiss'
   const OUTCOME = { approved: 'Done', rejected: 'Dismissed', failed: 'Failed' }
   async function reopen(id) {
     busy[id] = true; delete errs[id]; drawPage()
@@ -535,25 +582,50 @@
   }
   function hideUndo() { clearTimeout(undoTimer); undo = null; if (ui) ui.toast.hidden = true }
   function closedRow(x) {
-    const r = el('div', 'row closed')
-    const t = el('span', 'rt'), n = el('span', 'rn')
+    const w = el('div', 'closedw'), r = el('div', 'row closed'), open = opened.has(x.id)
+    const t = el('button', 'rt'), n = el('span', 'rn')
+    t.setAttribute('aria-expanded', String(open))
+    t.onclick = () => { if (open) opened.delete(x.id); else opened.add(x.id); redraw() }
     n.append(el('b', '', x.title), el('time', '', ago(x.at)))
     t.append(n, el('span', 'rs', [OUTCOME[x.status] + (x.status === 'rejected' && x.by === 'butler' ? ' by Butler' : ''), x.status === 'failed' ? x.error : x.subtitle].filter(Boolean).join(' · ')))
-    r.append(t)
+    r.append(t); w.append(r)
     if (x.status === 'rejected' && replies) {
       const b = el('button', 'linkbtn', 'Reopen'); b.setAttribute('aria-label', 'Reopen ' + x.title); b.disabled = !!busy[x.id]
       b.onclick = () => void reopen(x.id)
       r.append(b)
     }
-    if (errs[x.id]) { const m = el('div', 'err', errs[x.id]); m.setAttribute('role', 'status'); t.append(m) }
-    return r
+    if (open) {
+      const d = el('div', 'closedin')
+      if (x.draft) d.append(el('div', 'draft', x.draft))
+      if (x.why) d.append(el('div', 'apabout', 'Why: ' + x.why))
+      if (replies) { const m = el('div', 'apmore'); m.append(small('Discuss with Butler', 'butler', () => void discussCard(x), 'Discuss with Butler: ' + x.title), small('Dispatch', 'up', () => void dispatchCard(x), 'Dispatch ' + x.title)); d.append(m) }
+      w.append(d)
+    }
+    if (errs[x.id]) { const m = el('div', 'err', errs[x.id]); m.setAttribute('role', 'status'); w.append(m) }
+    return w
   }
   function approvePage() {
     const out = [pageHead('Approve', approvals.length ? approvals.length + ' waiting · Butler drafted these' : 'Nothing to approve')]
     if (!approvals.length) out.push(el('div', 'card empty', 'All clear.'))
-    const g = el('div', 'grid wide')
-    for (const ap of approvals) g.append(approvalCard(ap, true))
-    out.push(g)
+    const count = {}
+    for (const ap of approvals) count[ap.source] = (count[ap.source] || 0) + 1
+    if (!count[source]) source = ''
+    if (Object.keys(count).length > 1) {
+      const f = el('div', 'chips'); f.setAttribute('role', 'group'); f.setAttribute('aria-label', 'Filter cards')
+      for (const [k, n] of [['', approvals.length], ...Object.entries(count)]) {
+        const b = el('button', 'chip', k || 'All'); b.append(el('span', '', String(n))); b.setAttribute('aria-pressed', String(source === k))
+        b.onclick = () => { source = k; redraw() }
+        f.append(b)
+      }
+      out.push(f)
+    }
+    const shown = approvals.filter(ap => !source || ap.source === source)
+    for (const [text, list] of [['Needs your call', shown.filter(ap => ap.needs)], ['Ready to send', shown.filter(ap => !ap.needs)]]) {
+      if (!list.length) continue
+      const g = el('div', 'grid wide')
+      for (const ap of list) g.append(approvalCard(ap))
+      out.push(label(text + ' · ' + list.length), g)
+    }
     if (closed.length) {
       out.push(label('This week · ' + closed.length))
       const c = el('div', 'card rows')
@@ -563,9 +635,15 @@
     return out
   }
 
+  function gist(a) {
+    if (a.question) return { line: a.question.questions[0]?.question || '', ask: true }
+    if (a.permissions && a.permissions.length) return { line: 'Allow ' + a.permissions[0].tool + (a.permissions[0].hint ? ' · ' + a.permissions[0].hint : '') + '?', ask: true }
+    if (a.ask) return { line: a.ask, ask: true }
+    return { line: [a.task, a.reply].filter(Boolean).join(' · ') || (a.state === 'off' ? 'Send a message to start it' : ''), ask: false }
+  }
   function agentRow(a, own) {
     const b = el('button', 'row' + (own ? ' card' : '') + (unread.has(a.agentId) ? ' unread' : ''))
-    const v = el('span', 'av'); v.append(el('span', '', initial(a.agent)), dot(a.state))
+    const v = avatar(a)
     const t = el('span', 'rt'), n = el('span', 'rn')
     n.append(el('b', '', a.agent), el('span', '', a.project))
     if (a.compacting) n.append(el('span', 'ctx', 'Compacting…'))
@@ -573,11 +651,7 @@
     n.append(el('time', '', ago(a.updatedAt)))
     t.append(n)
     if (a.note) t.append(el('span', 'agentnote', a.note))
-    let line = '', ask = false
-    if (a.question) { line = a.question.questions[0]?.question || ''; ask = true }
-    else if (a.permissions && a.permissions.length) { line = 'Allow ' + a.permissions[0].tool + (a.permissions[0].hint ? ' · ' + a.permissions[0].hint : '') + '?'; ask = true }
-    else if (a.ask) { line = a.ask; ask = true }
-    else line = [a.task, a.reply].filter(Boolean).join(' · ') || (a.state === 'off' ? 'Send a message to start it' : '')
+    const { line, ask } = gist(a)
     if (line) t.append(el('span', 'rs' + (ask ? ' ask' : ''), line))
     b.append(v, t, icon('chev', 'chev'))
     if (unread.has(a.agentId)) b.setAttribute('aria-label', a.agent + ', new reply')
@@ -607,33 +681,142 @@
     if (standalone && errs['p:' + p.requestId]) c.append(el('div', 'err', errs['p:' + p.requestId]))
     return c
   }
-  function approvalCard(ap, open) {
-    const c = el('div', 'card act')
-    c.setAttribute('role', 'group'); c.setAttribute('aria-label', 'Approve: ' + ap.title)
-    const parts = (ap.subtitle || '').split('·').map(s => s.trim()).filter(Boolean)
-    const w = el('div', 'who'); w.append(el('span', 'tag', parts[0] || 'Approve')); if (parts.length > 1) w.append(el('span', '', parts.slice(1).join(' · ')))
-    c.append(w, el('h3', '', ap.title))
-    if (ap.draft) {
-      if (open) c.append(el('div', 'draft', ap.draft))
-      else { const d = el('details'); d.append(el('summary', '', 'Draft'), el('div', 'draft', ap.draft)); c.append(d) }
-    }
-    if (replies) {
-      const row = el('div', 'btns'), yes = el('button', 'btn pri', ap.action || 'Approve'), no = el('button', 'btn', dismissText(ap.kind))
-      no.setAttribute('aria-label', 'Dismiss ' + ap.title)
-      yes.disabled = no.disabled = !!busy[ap.id]
-      const act = async ok => {
-        busy[ap.id] = true; delete errs[ap.id]; drawPage()
-        const err = await post('/api/approve', { id: ap.id, ok }, 60000)
-        delete busy[ap.id]
-        if (err === null || !ui) return
-        if (err) errs[ap.id] = err
-        else { approvals = approvals.filter(x => x.id !== ap.id); if (!ok) offerUndo(ap) }
-        draw(); void tick()
+  // Edits live with the drafts, so they survive a refresh: 'ap:' the text, 'rq:' the line typed beside the button.
+  const editKey = id => 'ap:' + id, lineKey = id => 'rq:' + id
+  const dropDraft = (...ks) => { ks.forEach(k => { delete drafts[k] }); keepDrafts() }
+  const redraw = () => { const f = document.activeElement; if (f && (ui.list.contains(f) || ui.queue.contains(f))) f.blur(); keys.page = keys.queue = ''; drawPage() }
+  const opened = new Set()
+  // One action on a card: buttons off while it runs, the reason under the card when it fails.
+  async function cardCall(id, kind, path, payload, ms) {
+    if (busy[id]) return null
+    busy[id] = kind; delete errs[id]; redraw()
+    const err = await post(path, payload, ms)
+    delete busy[id]
+    if (err === null || !ui) return null
+    if (err) errs[id] = err
+    redraw(); void tick()
+    return err
+  }
+  const openText = (id, text) => { drafts[editKey(id)] = text; keepDrafts(); redraw(); const t = document.getElementById('ed-' + id); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length) } }
+  async function sendCard(ap) {
+    const typed = drafts[editKey(ap.id)], extra = (drafts[lineKey(ap.id)] || '').trim()
+    let text = (typed ?? ap.draft).trim()
+    if (!text && !ap.bare) { if (typed === undefined) openText(ap.id, ''); return }
+    if (text && extra) text += '\n\nRequirements from the owner: ' + extra
+    // What goes out is what this page shows, even if Butler changed the card meanwhile.
+    const err = await cardCall(ap.id, 'send', '/api/approve', { id: ap.id, ok: true, ...(text || typed !== undefined ? { draft: text } : {}) }, 60000)
+    if (err !== '') return
+    dropDraft(editKey(ap.id), lineKey(ap.id))
+    approvals = approvals.filter(x => x.id !== ap.id)
+    say((ap.kind === 'dispatch.assign' ? 'Assigned · ' : 'Done · ') + ap.name); draw()
+  }
+  async function dismissCard(ap) {
+    if (await cardCall(ap.id, 'dismiss', '/api/approve', { id: ap.id, ok: false }) !== '') return
+    approvals = approvals.filter(x => x.id !== ap.id); offerUndo(ap); draw()
+  }
+  async function answerCard(ap) {
+    const text = (drafts[lineKey(ap.id)] || '').trim()
+    if (!text) return
+    // Butler writes the reply now; it comes back as a card ready to send.
+    if (await cardCall(ap.id, 'answer', '/api/card', { op: 'answer', id: ap.id, text }, 240000) === '') { dropDraft(lineKey(ap.id)); say('Reply written. Check it, then send.') }
+  }
+  // Discuss opens Butler's chat at once; the card arrives there as the owner's message.
+  async function discussCard(x) {
+    if (busy[x.id]) return
+    const off = agents.find(a => a.agentId === 'butler')?.state === 'off'
+    go(agentHash('butler')); say(off ? 'Starting Butler…' : 'Taking the card to Butler…')
+    const err = await cardCall(x.id, 'discuss', '/api/card', { op: 'discuss', id: x.id }, 90000)
+    if (err === null || !ui) return
+    if (err) say('Butler did not get the card. ' + err); else hideUndo()
+  }
+  async function dispatchCard(x) {
+    const to = await pickAgent('Dispatch to', x.name || x.title)
+    if (!to) return
+    const off = to.state === 'off'
+    if (off) say('Starting ' + to.agent + '…')
+    if (await cardCall(x.id, 'dispatch', '/api/card', { op: 'discuss', id: x.id, agentId: to.agentId }, 90000) === '') say('Dispatched to ' + to.agent)
+    else if (off) hideUndo()
+  }
+  // Agents by project, in the same box as the confirms.
+  function pickAgent(title, about) {
+    return new Promise(resolve => {
+      const d = el('dialog', 'sure pick'), h = el('h2', '', title), list = el('div', 'picks')
+      h.id = 'pick-t'; d.setAttribute('aria-labelledby', 'pick-t')
+      const end = v => { d.close(); d.remove(); resolve(v) }
+      const own = agents.filter(a => a.agentId !== 'butler')
+      for (const p of [...new Set(own.map(a => a.project))]) {
+        list.append(el('div', 'label', p || 'No project'))
+        for (const a of own.filter(x => x.project === p)) {
+          const b = el('button', 'pickrow'); b.type = 'button'
+          b.append(dot(a.state), el('b', '', a.agent), el('span', '', a.state === 'off' ? 'starts it' : STATE[a.state]))
+          b.onclick = () => end(a); list.append(b)
+        }
       }
-      yes.onclick = () => act(true); no.onclick = () => act(false)
-      row.append(yes, no); c.append(row)
-      if (errs[ap.id]) { const m = el('div', 'err', errs[ap.id]); m.setAttribute('role', 'status'); c.append(m) }
-    } else c.append(el('div', 'muted', 'Turn on control in Hive settings to approve from here.'))
+      if (!own.length) list.append(el('p', '', 'No agents yet.'))
+      const row = el('div', 'btns'), no = el('button', 'btn', 'Cancel'); no.type = 'button'; no.onclick = () => end(null); row.append(no)
+      d.append(h, el('p', '', about), list, row); document.body.append(d)
+      d.addEventListener('cancel', e => { e.preventDefault(); end(null) })
+      d.addEventListener('click', e => { if (e.target === d) end(null) })
+      d.showModal()
+    })
+  }
+  const small = (text, ic, run, name) => { const b = el('button', 'sbtn'); if (ic) b.append(icon(ic)); b.append(el('span', '', text)); b.setAttribute('aria-label', name); b.onclick = run; return b }
+  function approvalCard(ap) {
+    const c = el('div', 'card act ap' + (ap.needs ? ' needs' : '')), now = busy[ap.id]
+    const assign = ap.kind === 'dispatch.assign', typed = drafts[editKey(ap.id)], editing = typed !== undefined && !ap.decide
+    c.setAttribute('role', 'group'); c.setAttribute('aria-label', 'Approve: ' + ap.title)
+    const by = el('div', 'apby'), av = el('span', 'av'), t = el('div', 'aptitle'), sub = el('div', 'apsub')
+    av.append(el('span', '', initial(ap.name)))
+    sub.append(el('span', '', [ap.rest, ago(ap.createdAt)].filter(Boolean).join(' · ')))
+    if (ap.link) { const a = el('a', 'linkbtn', ap.link.key + ' ↗'); a.href = ap.link.url; a.target = '_blank'; a.rel = 'noreferrer'; a.setAttribute('aria-label', 'Open ' + ap.link.key + ' in Jira'); sub.append(a) }
+    t.append(el('h3', '', ap.name), sub); by.append(av, t, el('span', 'tag', ap.source)); c.append(by)
+    if (ap.others) c.append(el('div', 'apabout', [ap.subtitle.replace(/^Assign · /, ''), ap.others.length ? 'also could: ' + ap.others.join(', ') : ''].filter(Boolean).join(' · ')))
+    if (ap.about) c.append(el('div', 'apabout', ap.about))
+    if (ap.them) {
+      const m = el('div', 'bub them'), long = ap.them.length > 220 || ap.them.split('\n').length > 4, all = opened.has(ap.id)
+      m.setAttribute('aria-label', 'Their message'); m.append(el('div', 'txt' + (long && !all ? ' clamp' : ''), ap.them))
+      if (long) { const b = el('button', 'linkbtn', all ? 'Less' : 'More'); b.onclick = () => { if (all) opened.delete(ap.id); else opened.add(ap.id); redraw() }; m.append(b) }
+      c.append(m)
+    }
+    if (ap.sent) { const m = el('div', 'bub sent'); m.append(el('small', '', ap.sentBy + ' ✓'), el('div', 'txt', ap.sent)); c.append(m) }
+    if (ap.call) { const m = el('div', 'call'); m.append(el('small', '', ap.decide ? 'Needs you' : 'Your call'), el('div', 'txt', ap.call)); c.append(m) }
+    const what = assign ? 'Brief to ' + (ap.agent || 'the agent') : ap.kind.startsWith('jira') ? 'Comment' : "Butler's reply"
+    if (editing) {
+      const f = el('label', 'aped'), x = el('textarea'); x.id = 'ed-' + ap.id; x.value = typed; x.rows = 5; x.disabled = !!now
+      x.oninput = () => { drafts[editKey(ap.id)] = x.value; keepDrafts() }
+      x.onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void sendCard(ap) } }
+      f.append(el('small', '', what + ' · sent exactly as written'), x); c.append(f)
+    } else if (ap.draft.trim() && !ap.decide) {
+      const m = el(replies ? 'button' : 'div', 'bub mine')
+      m.append(el('small', '', what + (ap.edited ? ' · updated ' + ago(ap.edited) : '') + (replies ? ' · tap to edit' : '')), el('div', 'txt', ap.draft))
+      if (replies) { m.setAttribute('aria-label', 'Edit ' + ap.title); m.disabled = !!now; m.onclick = () => openText(ap.id, ap.draft) }
+      c.append(m)
+    }
+    if (!replies) { c.append(el('div', 'muted', 'Turn on control in Hive settings to approve from here.')); return c }
+    if (ap.decide || assign) {
+      const i = el('input', 'apline'); i.value = drafts[lineKey(ap.id)] || ''; i.maxLength = 2000; i.disabled = !!now; i.enterKeyHint = 'send'
+      i.placeholder = ap.decide ? 'Answer Butler, it writes the reply' : 'Requirements (optional)'
+      i.setAttribute('aria-label', ap.decide ? 'Your answer to Butler' : 'Requirements for ' + ap.title)
+      i.oninput = () => { drafts[lineKey(ap.id)] = i.value; keepDrafts() }
+      i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); void (ap.decide ? answerCard(ap) : sendCard(ap)) } }
+      c.append(i)
+    }
+    const row = el('div', 'btns'), yes = el('button', 'btn pri', now === 'send' ? 'Sending…' : now === 'answer' ? 'Writing…' : ap.decide ? 'Write reply' : ap.action || 'Approve')
+    yes.onclick = () => void (ap.decide ? answerCard(ap) : sendCard(ap))
+    const talk = el('button', 'btn talk'); talk.append(icon('butler'), el('span', '', 'Discuss with Butler')); talk.setAttribute('aria-label', 'Discuss with Butler: ' + ap.title)
+    talk.onclick = () => void discussCard(ap)
+    row.append(yes, talk); c.append(row)
+    const more = el('div', 'apmore')
+    if (!assign) more.append(small(now === 'dispatch' ? 'Dispatching…' : 'Dispatch', 'up', () => void dispatchCard(ap), 'Dispatch ' + ap.title))
+    if (!assign && !ap.decide) {
+      const td = small(ap.inTodo ? 'In Todo' : 'Todo', ap.inTodo ? 'todo' : 'plus', async () => { if (await cardCall(ap.id, 'todo', '/api/card', { op: 'todo', id: ap.id }) === '') { ap.inTodo = true; redraw() } }, (ap.inTodo ? 'In Todo: ' : 'Add to Todo: ') + ap.title)
+      td.classList.toggle('on', !!ap.inTodo); td.dataset.off = ap.inTodo ? '1' : ''; more.append(td)
+    }
+    if (editing && ap.draft.trim()) more.append(small('Undo edit', '', () => { dropDraft(editKey(ap.id)); redraw() }, 'Undo edit of ' + ap.title))
+    const no = small(dismissText(ap.kind), '', () => void dismissCard(ap), 'Dismiss ' + ap.title); no.classList.add('end'); more.append(no)
+    c.append(more)
+    for (const b of c.querySelectorAll('.btns button, .apmore button')) b.disabled = !!now || b.dataset.off === '1'
+    if (errs[ap.id]) { const m = el('div', 'err', errs[ap.id]); m.setAttribute('role', 'status'); c.append(m) }
     return c
   }
 
@@ -761,7 +944,7 @@
       const d = el('div', 'm user pending'); body(d, o.text)
       ui.msgs.append(d, mark(o))
     }
-    ui.scroll.scrollTop = ui.scroll.scrollHeight
+    ui.scroll.scrollTop = ui.scroll.scrollHeight; stick = true
   }
   let permKey = ''
   function drawPerms(a) {
@@ -831,10 +1014,9 @@
   function drawComposer() {
     const a = view.kind === 'chat' ? agents.find(x => x.agentId === view.id) : null
     drawPerms(a); drawAsk(a)
-    const wasHidden = ui.sheet.hidden
     ui.sheet.hidden = ui.perms.hidden && ui.ask.hidden
-    // The question or permission is the newest turn of the chat: bring it into view when it arrives.
-    if (wasHidden && !ui.sheet.hidden) ui.scroll.scrollTop = ui.scroll.scrollHeight
+    const asks = ui.sheet.hidden ? '' : JSON.stringify([view.id, a.question?.requestId, (a.permissions || []).map(p => p.requestId)])
+    if (asks !== askSeen) { askSeen = asks; askNew = !!asks; if (askNew) showAsk() }
     ui.form.hidden = !(replies && a)
     ui.box.placeholder = a ? 'Message ' + a.agent : 'Message'
     ui.btn.disabled = !!sending[view.id]
@@ -845,6 +1027,14 @@
     ui.note.textContent = note
     ui.note.hidden = !note
   }
+  // A new question comes into view without pushing what the agent said just before it off the screen.
+  let askSeen = '', askNew = false
+  function showAsk() {
+    const sc = ui.scroll, said = [...ui.msgs.querySelectorAll('.m.assistant')].pop()
+    sc.scrollTop = said ? said.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 12 : sc.scrollHeight
+    stick = atBottom()
+  }
+  let stick = true
   const atBottom = () => ui.scroll.scrollHeight - ui.scroll.scrollTop - ui.scroll.clientHeight < 80
   function drawChat(c, restore) {
     const first = !version
@@ -857,6 +1047,7 @@
     lastChat = { agentId: view.id, items: c.items }
     m.replaceChildren(...(c.items.length ? c.items.map(i => { const d = el('div', 'm ' + i.role); body(d, i.text); return d }) : [el('div', 'empty', 'No messages yet.')]))
     sc.scrollTop = atEnd ? sc.scrollHeight : top
+    stick = atEnd
     drawOutbox()
   }
 
@@ -899,6 +1090,8 @@
       draw()
       if (c === null) return go('#/')
       if (c && !c.same) drawChat(c)
+      // Its last words may have come with this poll, after the question was drawn.
+      if (askNew) { askNew = false; if (view.kind === 'chat') showAsk() }
       void syncChats()
     } catch (e) {
       if (my !== seq || !ui) return

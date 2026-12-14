@@ -16,7 +16,7 @@ import { homedir } from 'os'
 import { join } from 'path'
 import type { App, IpcMain, SafeStorage } from 'electron'
 import { createAccountStore, createPasswordStore, mailDir, type MailCrypto } from './butlerMailStore'
-import { createButlerMail } from './butlerMail'
+import { createButlerMail, type ButlerMail } from './butlerMail'
 import { createMailClients } from './butlerMailClients'
 import { createClaudeRunner } from './butlerClaude'
 import { createRoutineScheduler, readRoutineSettings } from './butlerRoutines'
@@ -54,7 +54,7 @@ export interface ButlerMailRoutinesDeps {
   dispatch?: RoutineRunDeps['dispatch']
 }
 
-export function setupButlerMailRoutines(d: ButlerMailRoutinesDeps): { mode: RoutineMode; runner: RoutineRunner; jiraCall: () => Call | null } {
+export function setupButlerMailRoutines(d: ButlerMailRoutinesDeps): { mode: RoutineMode; runner: RoutineRunner; jiraCall: () => Call | null; answerMail: ButlerMail['answer'] } {
   const folder = butlerDir(d.dataDir)
   const isolated = !!process.env.HIVE_DATA_DIR
   // Isolated test data dirs may keep passwords in plain files (never the Keychain).
@@ -183,5 +183,5 @@ export function setupButlerMailRoutines(d: ButlerMailRoutinesDeps): { mode: Rout
   // must not install the Butler folder (only running a routine does).
   registerButlerRoutinesIpc({ ipcMain: d.ipcMain, folder: () => folder, scheduler, runner, markMailRead: key => mail.markRead(key) })
 
-  return { runner, jiraCall, mode: startRoutineMode(d.app, process.argv, (id, opts) => runner.run(id, opts), msg => console.log(`[butler] ${msg}`), d.reopen) }
+  return { runner, jiraCall, answerMail: (id, text) => mail.answer(id, text), mode: startRoutineMode(d.app, process.argv, (id, opts) => runner.run(id, opts), msg => console.log(`[butler] ${msg}`), d.reopen) }
 }

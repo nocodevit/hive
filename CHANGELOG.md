@@ -7,6 +7,18 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.48.0] — 2026-12-14
+
+##### Remote View
+- **A new look, made for each screen.** On a phone, Home is your team as a honeycomb: Butler in the middle, the honey in a cell is the context used, amber waits for you. On a wide screen, the agents, the chat and the cards to approve sit side by side.
+- **Approve cards do what they do in Hive.** Discuss with Butler, dispatch to any agent, edit the text before it goes out, answer Butler's question, add requirements, add to Todo. Cards show the message they answer, can be filtered by source, and past ones open for a follow-up.
+- **What waits comes first.** Home starts with the agents that need you and the cards to approve.
+
+##### Fixes
+- **Nothing hides the latest reply.** A long draft or a question from the agent no longer pushes its last message out of view, and the message box takes one line on a phone.
+
+---
+
 ## [2.47.4] — 2026-12-14
 
 ##### Remote View

@@ -65,7 +65,11 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await tabs.getByRole('link', { name: /Todos/ }).click()
   await expect(phone.getByRole('heading', { name: 'Todos' })).toBeVisible()
   await expect(phone.getByRole('navigation', { name: 'Menu' })).toBeHidden()
-  await tabs.getByRole('link', { name: /Agents/ }).click()
+  await tabs.getByRole('link', { name: /Home/ }).click()
+  // The comb has a cell for every agent; Search opens the list.
+  await expect(phone.getByRole('main').getByRole('link', { name: /^Alice/ })).toBeVisible()
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'comb.png') })
+  await phone.getByRole('link', { name: 'Search', exact: true }).click()
   const alice = phone.getByRole('button', { name: /Alice/ })
   await expect(phone.getByRole('button', { name: /Butler/ })).toBeVisible()
   await expect(alice).toContainText('Fix the login bug')
@@ -105,8 +109,8 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.route('**/api/agents', async route => {
     const res = await route.fetch(); const j = await res.json()
     j.agents.find((a: any) => a.agentId === 'a1').state = 'idle'
-    j.approvals = [{ id: 'ap1', kind: 'email.reply', title: 'Send the weekly report', subtitle: 'email reply', draft: 'Hi team, numbers attached.', action: 'Send' },
-      { id: 'ap2', kind: 'dispatch.assign', title: 'Give Cody the docs task', subtitle: 'assign · from a very long sender address that must not push the card wide', draft: '', action: 'Assign' }]
+    j.approvals = [{ id: 'ap1', kind: 'email.reply', title: 'Lin · Weekly report', name: 'Lin', rest: 'Weekly report', source: 'Email', them: 'Can you send the numbers?', subtitle: 'email reply', draft: 'Hi team, numbers attached.', action: 'Send' },
+      { id: 'ap2', kind: 'dispatch.assign', title: 'Give Cody the docs task', name: 'Give Cody the docs task', rest: 'a long line that must not push the card wide, whatever the screen is', source: 'Assign', needs: true, subtitle: 'assign · from a very long sender address that must not push the card wide', draft: '', action: 'Assign' }]
     j.closed = [{ id: 'c1', kind: 'email.reply', title: 'Reply to the landlord', subtitle: 'email reply', status: 'rejected', at: Date.now() - 3600000, by: 'owner' }]
     await route.fulfill({ response: res, json: j })
   })
@@ -135,16 +139,67 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await expect(phone.getByRole('status').filter({ hasText: 'Received ✓✓' })).toBeVisible({ timeout: 10000 })
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'received.png') })
 
+  // A long draft in the box never covers the newest reply, and new replies still follow.
+  const long = Array.from({ length: 30 }, (_, i) => bot('Step ' + i)), say = (...more: string[]) => writeFileSync(log(), [user('Please add a test'), ...long, ...more].join('\n') + '\n')
+  say(bot('Newest reply'))
+  await expect(phone.getByRole('region', { name: 'Chat' }).getByText('Newest reply')).toBeInViewport({ ratio: 1, timeout: 10000 })
+  await box.fill(Array.from({ length: 8 }, (_, i) => 'draft line ' + i).join('\n'))
+  await expect(phone.getByRole('region', { name: 'Chat' }).getByText('Newest reply')).toBeInViewport({ ratio: 1 })
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'long-draft.png') })
+  say(bot('Newest reply'), bot('One more reply'))
+  await expect(phone.getByRole('region', { name: 'Chat' }).getByText('One more reply')).toBeInViewport({ ratio: 1, timeout: 10000 })
+  await box.fill('')
+  // A tall question keeps what the agent said just before it on screen.
+  const withAsk = async (route: any) => {
+    const j = await (await route.fetch()).json()
+    Object.assign(j.agents.find((a: any) => a.agentId === 'a1'), { state: 'needs', question: { requestId: 'q1', questions: [1, 2, 3].map(n => ({ question: 'Question ' + n + '?', header: 'Q' + n, multiSelect: false, options: ['Yes', 'No', 'Later'].map(label => ({ label, description: 'Why ' + label })) })) } })
+    await route.fulfill({ json: j })
+  }
+  say(bot('Newest reply'), bot('Here is the draft to check'))
+  await phone.route('**/api/agents', withAsk)
+  await expect(phone.getByRole('region', { name: 'Chat' }).getByText('Question 1?')).toBeInViewport({ timeout: 10000 })
+  await expect(phone.getByRole('region', { name: 'Chat' }).getByText('Here is the draft to check')).toBeInViewport({ ratio: 1 })
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'tall-ask.png') })
+  await phone.unroute('**/api/agents', withAsk)
+  // Reading further up is kept when coming back to the chat.
+  const chatNow = phone.getByRole('region', { name: 'Chat' })
+  await expect(chatNow.getByText('Question 1?')).toBeHidden({ timeout: 10000 })
+  await chatNow.getByText('Step 10', { exact: true }).scrollIntoViewIfNeeded()
+  await expect(chatNow.getByText('Step 10', { exact: true })).toBeInViewport()
+  await phone.waitForResponse(r => r.url().includes('/api/chat'))
+  await phone.getByRole('button', { name: 'Back to agents' }).click()
+  await phone.goto(BASE + '/#/a/a1')
+  await expect(chatNow.getByText('Step 10', { exact: true })).toBeInViewport()
+
   const approved: any[] = []
   await phone.route('**/api/approve', async route => { approved.push(route.request().postDataJSON()); await route.fulfill({ json: { ok: true } }) })
   await phone.getByRole('button', { name: 'Back to agents' }).click()
-  await tabs.getByRole('link', { name: /Home/ }).click()
-  await expect(phone.getByText('Send the weekly report')).toBeVisible()
-  await phone.getByText('Draft', { exact: true }).click()
-  await expect(phone.getByText('Hi team, numbers attached.')).toBeVisible()
+  await tabs.getByRole('link', { name: /Approve/ }).click()
+  const card = phone.getByRole('group', { name: 'Approve: Lin · Weekly report' })
+  await expect(card.getByText('Can you send the numbers?')).toBeVisible()
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'approve.png') })
-  await phone.getByRole('button', { name: 'Send', exact: true }).click()
-  await expect.poll(() => approved).toEqual([{ id: 'ap1', ok: true }])
+  // Dispatch to an agent, and + Todo.
+  const acts: any[] = []
+  await phone.route('**/api/card', async route => { acts.push(route.request().postDataJSON()); await route.fulfill({ json: { ok: true } }) })
+  await card.getByRole('button', { name: 'Dispatch Lin · Weekly report' }).click()
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'dispatch.png') })
+  await phone.getByRole('dialog').getByRole('button', { name: /Alice/ }).click()
+  await expect(phone.getByRole('status').filter({ hasText: 'Dispatched to Alice' })).toBeVisible()
+  await card.getByRole('button', { name: 'Add to Todo: Lin · Weekly report' }).click()
+  await expect.poll(() => acts).toEqual([{ op: 'discuss', id: 'ap1', agentId: 'a1' }, { op: 'todo', id: 'ap1' }])
+  // Discuss opens Butler's chat; the card goes there.
+  await card.getByRole('button', { name: 'Discuss with Butler: Lin · Weekly report' }).click()
+  await expect(phone).toHaveURL(/#\/a\/butler$/)
+  await expect.poll(() => acts[2]).toEqual({ op: 'discuss', id: 'ap1' })
+  await phone.getByRole('button', { name: 'Back to agents' }).click()
+  // The edited text survives a poll and is what goes out.
+  await card.getByRole('button', { name: 'Edit Lin · Weekly report' }).click()
+  await card.getByRole('textbox').fill('Hi Lin, here they are.')
+  await phone.waitForResponse(r => r.url().includes('/api/agents'))
+  await expect(card.getByRole('textbox')).toHaveValue('Hi Lin, here they are.')
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'approve-edit.png') })
+  await card.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect.poll(() => approved).toEqual([{ id: 'ap1', ok: true, draft: 'Hi Lin, here they are.' }])
   // Dismiss (named as on the Mac), then undo it.
   const reopened: any[] = []
   await phone.route('**/api/reopen', async route => { reopened.push(route.request().postDataJSON()); await route.fulfill({ json: { ok: true } }) })
@@ -158,6 +213,16 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   // This week on the Approve page: a dismissed card can come back.
   await tabs.getByRole('link', { name: /Approve/ }).click()
   await expect(phone.getByText('This week · 1')).toBeVisible()
+  await expect(phone.getByText('Needs your call · 1')).toBeVisible()
+  await phone.getByRole('group', { name: 'Filter cards' }).getByRole('button', { name: /Email/ }).click()
+  await expect(phone.getByText('Needs your call · 1')).toHaveCount(0)
+  await phone.getByRole('group', { name: 'Filter cards' }).getByRole('button', { name: /All/ }).click()
+  await phone.getByRole('button', { name: /Reply to the landlord.*Dismissed/ }).click()
+  await expect(phone.getByRole('button', { name: 'Discuss with Butler: Reply to the landlord' })).toBeVisible()
+  if (process.env.RV_SHOTS) {
+    await phone.setViewportSize({ width: 1280, height: 860 }); await phone.screenshot({ path: join(process.env.RV_SHOTS, 'approve-wide.png') })
+    await phone.setViewportSize({ width: 390, height: 844 })
+  }
   // A long subtitle on a small phone stays inside the screen.
   await phone.setViewportSize({ width: 320, height: 640 })
   expect(await phone.getByRole('main').evaluate(m => Math.max(...Array.from(m.querySelectorAll('article,[role=group],div')).map(e => e.getBoundingClientRect().right)) - innerWidth)).toBeLessThanOrEqual(0)
@@ -168,9 +233,11 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.unroute('**/api/reopen')
   await phone.unroute('**/api/agents')
   await phone.unroute('**/api/approve')
+  await phone.unroute('**/api/card')
 
   // The agent's note shows; a chat seen before opens at once; light mode drops the tool steps.
-  await tabs.getByRole('link', { name: /Agents/ }).click()
+  await tabs.getByRole('link', { name: /Home/ }).click()
+  await phone.getByRole('link', { name: 'Search', exact: true }).click()
   const alice2 = phone.getByRole('button', { name: /Alice/ })
   await expect(alice2).toContainText('Login owner')
   const tool = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'npm test' } }] } })
@@ -212,7 +279,8 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
     for (const a of j.agents) if (a.agentId === 'a1') Object.assign(a, { ctx: 82, ctxTier: 'urgent', state: a1State })
     await route.fulfill({ json: j })
   })
-  await tabs.getByRole('link', { name: /Agents/ }).click()
+  await tabs.getByRole('link', { name: /Home/ }).click()
+  await phone.getByRole('link', { name: 'Search', exact: true }).click()
   await expect(phone.getByRole('button', { name: /Alice/ }).getByLabel('Context 82% used')).toBeVisible({ timeout: 10000 })
   await phone.getByRole('button', { name: /Alice/ }).click()
   const compactBtn = phone.getByRole('region', { name: 'Chat' }).getByRole('button', { name: 'Context 82% used. Compact' })
@@ -268,7 +336,8 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.unroute('**/api/update')
 
   // Search the agents by project or agent name: the phone Agents page, then the wide left menu.
-  await tabs.getByRole('link', { name: /Agents/ }).click()
+  await tabs.getByRole('link', { name: /Home/ }).click()
+  await phone.getByRole('link', { name: 'Search', exact: true }).click()
   const find = phone.getByRole('main').getByRole('searchbox', { name: 'Search projects or agents' })
   await find.pressSequentially('cod')
   await expect(phone.getByRole('main').getByRole('button', { name: /Cody/ })).toBeVisible()
