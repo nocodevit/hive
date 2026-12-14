@@ -7,6 +7,13 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.48.0](https://github.com/nocodevit/hive/compare/v2.47.4...v2.48.0) (2026-12-14)
+
+
+### Features
+
+* **remote-view:** honeycomb home, three-column wide view, full Approve cards (v2.48.0) ([e7743ab](https://github.com/nocodevit/hive/commit/e7743ab8327fda240b9284036ca3953dab16a6f7))
+
 ## [2.48.0] — 2026-12-14
 
 ##### Remote View
