@@ -14,12 +14,12 @@
   const STATE = { needs: 'Needs you', working: 'Working', idle: 'Idle', off: 'Off' }
   const WORK = { sent: ['sent', 'working'], working: ['working', 'working'], quiet: ['no report', 'off'], needs_you: ['needs you', 'needs'], blocked: ['blocked', 'needs'], check: ['check it', 'needs'], stalled: ['gone quiet', 'off'] }
   const TITLES = { home: 'Hive', agents: 'Agents', approve: 'Approve', todos: 'Todos' }
-  let lastChat = null, agents = [], approvals = [], closed = [], todos = [], replies = false, machine = '', drafts = {}, sending = false, updating = false, hive = null, version = '', timer = 0, seq = 0, ui = null
+  let lastChat = null, agents = [], approvals = [], closed = [], todos = [], replies = false, machine = '', drafts = {}, sending = {}, updating = false, hive = null, version = '', timer = 0, seq = 0, ui = null
   let view = { kind: 'home', id: '' }, showDone = false, moved = false
   const keys = { side: '', page: '', tabs: '' }
   const busy = {}, errs = {}
   let undo = null, undoTimer = 0
-  // Chats seen this visit, so going back to one shows it at once (then only changes are fetched).
+  // Chats opened or written to this visit. Each keeps receiving while another page is open (syncChats).
   const chats = {}
   // Lite mode: only the owner's messages and each turn's final answer come over the wire.
   let lite = false
@@ -60,7 +60,7 @@
     if (days < 7) return at.toLocaleDateString([], { weekday: 'short' })
     return at.toLocaleDateString([], { month: 'short', day: 'numeric' })
   }
-  const WHY = { replies_off: 'Control is off in Hive settings.', no_session: 'Could not start this chat. Is Hive open on the Mac?', already_answered: 'This was already answered.', bad_answer: 'Answer every question.', no_such_agent: 'This agent is gone.', not_pending: 'This was already handled.', in_progress: 'Still working on it…', no_executor: 'Hive cannot do this one yet.', bad_request: 'Check what you typed.', busy: 'It is working. Compact when it stops.', not_found: 'This agent is gone.' }
+  const WHY = { replies_off: 'Control is off in Hive settings.', no_session: 'Could not start this chat. Is Hive open on the Mac?', already_answered: 'This was already answered.', bad_answer: 'Answer every question.', no_such_agent: 'This agent is gone.', not_pending: 'This was already handled.', in_progress: 'Still working on it…', no_executor: 'Hive cannot do this one yet.', bad_request: 'Check what you typed.', not_saved: 'Not saved. Is Hive open on the Mac?', busy: 'It is working. Compact when it stops.', not_found: 'This agent is gone.' }
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('')
   // POST to Hive; resolves to '' when done, null when unpaired, else the text to show.
   async function post(path, payload, ms) {
@@ -128,22 +128,40 @@
     c.setAttribute('aria-label', 'Context ' + a.ctx + '% used')
     return c
   }
-  // In-page confirm (never the browser's own box): resolves true on the main button.
-  function sure({ title, body, ok }) {
+  // In-page box (never the browser's own): resolves true on the main button, or the text when it asks for one; false on cancel.
+  function sure({ title, body, ok, input }) {
     return new Promise(resolve => {
       const d = el('dialog', 'sure'), h = el('h2', '', title), p = el('p', '', body), row = el('div', 'btns')
       const no = el('button', 'btn', 'Cancel'), yes = el('button', 'btn pri', ok)
       no.type = yes.type = 'button'
       d.setAttribute('aria-labelledby', 'sure-t'); h.id = 'sure-t'
-      row.append(no, yes); d.append(h, p, row); document.body.append(d)
+      row.append(no, yes); d.append(h)
+      if (body) d.append(p)
+      const f = input && el('input')
+      if (f) {
+        f.value = input.value; f.maxLength = input.max; f.setAttribute('aria-label', title); f.placeholder = input.hint || ''
+        f.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); yes.click() } }
+        d.append(f)
+      }
+      d.append(row); document.body.append(d)
       let done = false
       const end = v => { if (done) return; done = true; d.classList.add('out'); setTimeout(() => { d.close(); d.remove() }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 120); resolve(v) }
       no.onclick = () => end(false)
-      yes.onclick = () => end(true)
+      yes.onclick = () => end(f ? f.value.trim() : true)
       d.addEventListener('cancel', e => { e.preventDefault(); end(false) })
       d.addEventListener('click', e => { if (e.target === d) end(false) })
-      d.showModal(); yes.focus()
+      d.showModal(); if (f) { f.focus(); f.select() } else yes.focus()
     })
+  }
+  async function editNote() {
+    const a = agents.find(x => x.agentId === view.id)
+    if (!a || !replies) return
+    const note = await sure({ title: 'Note on ' + a.agent, ok: 'Save', input: { value: a.note || '', max: 1000, hint: 'What this agent is for' } })
+    if (note === false || note === (a.note || '')) return
+    const err = await post('/api/note', { agentId: a.agentId, note })
+    if (err === null || !ui) return
+    if (err) say(err)
+    void tick()
   }
   async function compact() {
     const a = agents.find(x => x.agentId === view.id)
@@ -194,9 +212,9 @@
     back.onclick = () => { if (moved) history.back(); else go('#/') }
     const av = el('span', 'av'), avText = el('span', ''), avDot = dot('off')
     av.append(avText, avDot)
-    const tbox = el('div', 'chattitle'), title = el('div', 'name'), sub = el('div', 'sub'), agentNote = el('div', 'agentnote')
-    agentNote.hidden = true
-    tbox.append(title, sub, agentNote)
+    const tbox = el('div', 'chattitle'), title = el('div', 'name'), sub = el('div', 'sub'), agentNote = el('button', 'agentnote'), meta = el('div', 'meta2')
+    agentNote.type = 'button'; agentNote.hidden = true; agentNote.onclick = () => void editNote()
+    meta.append(sub, agentNote); tbox.append(title, meta)
     const compactBtn = el('button', 'compact'); compactBtn.type = 'button'; compactBtn.hidden = true
     compactBtn.onclick = () => void compact()
     head.append(back, av, tbox, compactBtn, liteSwitch())
@@ -235,15 +253,16 @@
     const m = /^#\/(agents|approve|todos|a\/(.+))?$/.exec(location.hash || '#/')
     const next = !m || !m[1] ? { kind: 'home', id: '' } : m[2] ? { kind: 'chat', id: decodeURIComponent(m[2]) } : { kind: m[1], id: '' }
     const changed = next.kind !== view.kind || next.id !== view.id
-    if (changed && ui && view.kind === 'chat' && chats[chatKey(view.id)]) chats[chatKey(view.id)].scroll = ui.scroll.scrollTop
+    if (changed && ui && view.kind === 'chat' && chats[chatKey(view.id)]) chats[chatKey(view.id)].scroll = atBottom() ? undefined : ui.scroll.scrollTop
     view = next
-    if (view.kind === 'chat') unread.delete(view.id)
+    // A chat with a new reply opens at that reply, else where it was left.
+    const fresh = view.kind === 'chat' && unread.delete(view.id)
     if (!ui) return
     if (changed) {
       version = ''; ui.problem = ''; keys.page = ''
       ui.box.value = drafts[view.id]?.text || ''; ui.grow()
       const seen = view.kind === 'chat' && chats[chatKey(view.id)]
-      if (seen) { ui.main.replaceChildren(ui.chat); drawChat(seen.c, seen.scroll) }
+      if (seen) { ui.main.replaceChildren(ui.chat); drawChat(seen.c, fresh ? undefined : seen.scroll) }
       else ui.msgs.replaceChildren(el('div', 'empty', 'Loading…'))
       ui.list.scrollTop = 0
     }
@@ -356,8 +375,12 @@
         ui.avText.textContent = initial(a.agent)
         ui.avDot.className = 'dot ' + a.state
         ui.sub.textContent = [a.project, STATE[a.state]].filter(Boolean).join(' · ')
-        ui.agentNote.textContent = a.note || ''
-        ui.agentNote.hidden = !a.note
+        ui.agentNote.textContent = a.note || '+ Note'
+        ui.agentNote.classList.toggle('none', !a.note)
+        ui.agentNote.hidden = a.agentId === 'butler' || (!a.note && !replies)
+        ui.agentNote.disabled = !replies
+        ui.agentNote.setAttribute('aria-label', a.note ? (replies ? 'Edit note: ' : 'Note: ') + a.note : 'Add a note')
+        ui.agentNote.title = a.note || ''
         const c = ui.compact, known = typeof a.ctx === 'number'
         c.hidden = !known && !a.compacting
         c.className = 'compact' + (known ? ctxTier(a) : '')
@@ -492,13 +515,16 @@
   const unread = new Set(), heard = {}
   function noticeReplies() {
     for (const a of agents) {
-      const now = a.reply || '', before = heard[a.agentId]
+      // The task is part of it: the same words ("Done.") to a new message are a new reply.
+      const now = a.reply ? a.task + '\n' + a.reply : '', before = heard[a.agentId]
       if (before === undefined) { heard[a.agentId] = now; continue }
       if (a.state === 'working' || !now || now === before) continue
       heard[a.agentId] = now
-      if (!(outbox[a.agentId] || []).length) continue
+      const wrote = (outbox[a.agentId] || []).length > 0
+      if (!wrote && !chats[chatKey(a.agentId)]) continue
       if (view.kind === 'chat' && view.id === a.agentId && !document.hidden) continue
       unread.add(a.agentId)
+      if (!wrote) continue
       clearTimeout(undoTimer); undo = null
       const open = el('button', 'linkbtn', 'Open')
       open.onclick = () => { hideUndo(); go(agentHash(a.agentId)) }
@@ -679,7 +705,7 @@
   const matches = (agentId, text) => (lastChat && lastChat.agentId === agentId ? lastChat.items.filter(i => sameText(i, text)).length : 0)
   async function send() {
     const id = view.id, text = ui.box.value.trim()
-    if (!text || sending) return
+    if (!text || sending[id]) return
     const msg = { id: drafts[id]?.id || newId(), text, at: Date.now(), status: 'sending', base: matches(id, text) }
     ;(outbox[id] = outbox[id] || []).push(msg)
     delete drafts[id]; keepDrafts(); keepOutbox()
@@ -689,14 +715,15 @@
   async function deliver(id, msg) {
     const off = agents.find(x => x.agentId === id)?.state === 'off'
     msg.status = off ? 'starting' : 'sending'; delete msg.err
-    sending = off ? 'Starting…' : 'Sending…'; ui.problem = ''; drawComposer(); drawOutbox()
+    sending[id] = off ? 'Starting…' : 'Sending…'; ui.problem = ''; drawComposer(); drawOutbox()
     // Starting a chat that is off can take up to a minute.
     const err = await post('/api/send', { agentId: id, text: msg.text, id: msg.id }, off ? 90000 : 15000)
-    sending = false
+    delete sending[id]
     if (err === null) return
     if (err) { msg.status = 'failed'; msg.err = err } else if (msg.status !== 'received') msg.status = 'sent'
     keepOutbox()
     if (!ui) return
+    if (err && !(view.kind === 'chat' && view.id === id)) say('Not sent to ' + (agents.find(x => x.agentId === id)?.agent || 'the agent') + '. Open the chat to retry.')
     drawComposer(); drawOutbox()
     if (!err) void tick()
   }
@@ -706,8 +733,8 @@
     m.setAttribute('role', 'status')
     m.append(el('span', '', o.status === 'failed' ? o.err || MARK.failed : MARK[o.status]))
     if (o.status === 'failed') {
-      const b = el('button', 'linkbtn', 'Retry'); b.disabled = !!sending
-      const agentId = view.id
+      const b = el('button', 'linkbtn', 'Retry'); const agentId = view.id
+      b.disabled = !!sending[agentId]
       b.onclick = () => void deliver(agentId, o)
       m.append(b)
     }
@@ -810,21 +837,22 @@
     if (wasHidden && !ui.sheet.hidden) ui.scroll.scrollTop = ui.scroll.scrollHeight
     ui.form.hidden = !(replies && a)
     ui.box.placeholder = a ? 'Message ' + a.agent : 'Message'
-    ui.btn.disabled = !!sending
-    ui.btnLabel.textContent = sending || (a && a.state === 'off' ? 'Start' : 'Send')
+    ui.btn.disabled = !!sending[view.id]
+    ui.btnLabel.textContent = sending[view.id] || (a && a.state === 'off' ? 'Start' : 'Send')
     ui.btn.setAttribute('aria-label', ui.btnLabel.textContent)
     const waiting = a && (a.question || (a.permissions && a.permissions.length))
     const note = ui.problem || (a && !replies ? (waiting ? WHY.replies_off : 'Read only. Turn on control in Hive settings to message.') : '')
     ui.note.textContent = note
     ui.note.hidden = !note
   }
+  const atBottom = () => ui.scroll.scrollHeight - ui.scroll.scrollTop - ui.scroll.clientHeight < 80
   function drawChat(c, restore) {
     const first = !version
     const m = ui.msgs, sc = ui.scroll
-    const atEnd = restore == null && (first || sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80)
+    const atEnd = restore == null && (first || atBottom())
     const top = restore ?? sc.scrollTop
     version = c.version
-    chats[chatKey(view.id)] = { c, scroll: top }
+    chats[chatKey(view.id)] = { c, scroll: atEnd ? undefined : top }
     ui.title.textContent = c.agent
     lastChat = { agentId: view.id, items: c.items }
     m.replaceChildren(...(c.items.length ? c.items.map(i => { const d = el('div', 'm ' + i.role); body(d, i.text); return d }) : [el('div', 'empty', 'No messages yet.')]))
@@ -833,6 +861,22 @@
   }
 
   // ── Polling ────────────────────────────────────────────────────────────
+  // The other chats of this visit receive too: whichever log changed is fetched now, not when its chat is opened.
+  let syncing = false
+  async function syncChats() {
+    if (syncing) return
+    syncing = true
+    const open = id => view.kind === 'chat' && view.id === id
+    try {
+      for (const { agentId: id, rev } of agents) {
+        const key = chatKey(id), had = chats[key]
+        if (!rev || open(id) || (!had && !(outbox[id] || []).length) || had?.c.version === rev) continue
+        const c = await get('/api/chat?agentId=' + encodeURIComponent(id) + (lite ? '&lite=1' : ''))
+        if (!open(id)) chats[key] = { c, scroll: chats[key]?.scroll }
+      }
+    } catch { /* the next poll tries again */ }
+    finally { syncing = false }
+  }
   async function tick() {
     clearTimeout(timer)
     const my = ++seq
@@ -847,11 +891,15 @@
       agents = a.agents; noticeReplies(); approvals = a.approvals; closed = a.closed || []; replies = a.replies; machine = a.machine || machine; todos = t.todos
       ui.stale.hidden = true
       ui.status.textContent = 'Live'; ui.live.className = 'live on'
-      hive = a.hive || hive
+      // Hive was updated: this page is the old one. Drafts and sent messages are kept on the device.
+      if (hive && a.hive && a.hive.version !== hive.version && !Object.keys(sending).length && !document.querySelector('dialog')) return location.reload()
+      hive = hive || a.hive
+      if (hive && a.hive && a.hive.version === hive.version) hive = a.hive
       paintHive()
       draw()
       if (c === null) return go('#/')
       if (c && !c.same) drawChat(c)
+      void syncChats()
     } catch (e) {
       if (my !== seq || !ui) return
       if (e.code === 401) return showPair()

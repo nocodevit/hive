@@ -956,6 +956,7 @@ export default function App() {
   const butlerStartRef = useRef(butlerStart)
   butlerStartRef.current = butlerStart
   useEffect(() => window.api.butler.onStartAgent(p => butlerStartRef.current(p)), [])
+  useEffect(() => window.api.butler.onSetNote(({ agentId, note }) => updateAgent(agentId, { note: note || undefined })), [])
 
   const resizePanel = useCallback((panel: 'projects' | 'files', delta: number) => {
     setPanelWidths((prev) => ({

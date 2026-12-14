@@ -160,14 +160,14 @@ button.row:hover { background:color-mix(in srgb, var(--hover) 70%, transparent) 
 
 /* Chat */
 .chat { flex:1; min-height:0; display:flex; flex-direction:column }
-.chathead { flex:none; display:flex; align-items:center; gap:10px; padding:calc(8px + env(safe-area-inset-top)) 14px 10px 6px }
+.chathead { flex:none; display:flex; align-items:center; gap:8px; padding:calc(4px + env(safe-area-inset-top)) 10px 4px 2px }
 .back { flex:none; width:44px; height:44px; display:grid; place-items:center; color:var(--accent); border-radius:12px }
 .chathead .av { width:36px; height:36px; border-radius:11px; font-size:15px }
 .chathead .av .dot { border-color:var(--canvas) }
 .chattitle { min-width:0 }
 .chattitle .name { font:600 16px var(--head); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .chattitle .sub { font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.chatcard { flex:1; min-height:0; margin:0 6px; border-radius:22px 22px 0 0; background:var(--card); box-shadow:inset 0 0 0 1px var(--line), inset 0 1px 0 var(--hi), var(--shadow); display:flex; flex-direction:column; overflow:hidden }
+.chatcard { flex:1; min-height:0; margin:0; border-radius:22px 22px 0 0; background:var(--card); box-shadow:inset 0 0 0 1px var(--line), inset 0 1px 0 var(--hi), var(--shadow); display:flex; flex-direction:column; overflow:hidden }
 .scroll { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; -webkit-overflow-scrolling:touch; overscroll-behavior:contain }
 .msgs { flex:none; padding:14px 12px; display:flex; flex-direction:column; gap:12px }
 .m { max-width:100%; overflow-wrap:anywhere; white-space:pre-wrap; font-size:15px }
@@ -240,14 +240,17 @@ button.row:hover { background:color-mix(in srgb, var(--hover) 70%, transparent) 
   .page .rows .row:hover, .page button.row.card:hover { background:var(--hover) }
   .page .av .dot { border-color:var(--tert) }
   .page .sum { margin-top:12px }
-  .chathead { padding:16px 20px 12px }
+  .chathead { padding:8px 16px; min-height:52px; gap:10px; box-shadow:0 1px 0 var(--line) }
+  .chathead .av { width:28px; height:28px; border-radius:9px; font-size:13px }
+  .chattitle { display:flex; align-items:center; gap:10px }
+  .chattitle .name { flex:none; max-width:40% }
   .back { display:none }
   .chathead .av .dot { border-color:var(--card) }
   .chatcard { margin:0; border-radius:0; box-shadow:none; background:none }
-  .msgs { padding:8px 20px 16px }
-  .sheet, .composer, .note { margin-left:20px; margin-right:20px }
-  .note { margin-bottom:16px }
-  .composer { margin-bottom:16px }
+  .msgs { padding:12px 16px 16px }
+  .sheet, .composer, .note { margin-left:12px; margin-right:12px }
+  .note { margin-bottom:12px }
+  .composer { margin-bottom:12px }
   .sendlabel { display:inline }
 }
 .perms:not([hidden]) + .askbox:not([hidden]) { margin-top:16px }
@@ -259,7 +262,7 @@ button.row:hover { background:color-mix(in srgb, var(--hover) 70%, transparent) 
 .toast span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .toast .linkbtn { color:var(--toast-ink); text-decoration:underline; padding:0 6px; min-height:36px }
 body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
-@media (min-width:900px) { .toast { left:auto; right:24px; bottom:24px; width:360px } }
+@media (min-width:900px) { .toast { left:auto; right:24px; bottom:24px; width:360px } body.in-chat .toast { bottom:120px } }
 .mark { align-self:flex-end; display:flex; align-items:center; gap:8px; margin-top:-8px; font:500 12px var(--body); color:var(--muted) }
 .mark.received { color:var(--accent) }
 .mark.failed { color:var(--danger) }
@@ -273,6 +276,15 @@ body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
 .lite[aria-checked="true"] .knob { background:var(--accent-deep) }
 .lite[aria-checked="true"] .knob::after { transform:translateX(12px) }
 @media (prefers-reduced-motion: reduce) { .lite .knob, .lite .knob::after { transition:none } }
+.meta2 { display:flex; align-items:center; gap:8px; min-width:0 }
+.meta2 .sub { flex:none; max-width:60% }
+.meta2 .agentnote { margin-top:0; min-width:0; position:relative; transition:background 150ms }
+.meta2 .agentnote:not(:disabled):hover { background:var(--hover); color:var(--ink) }
+.meta2 .agentnote:disabled { cursor:default }
+.meta2 .agentnote.none { background:none; box-shadow:none; color:var(--muted) }
+@media (max-width:899px) { .chathead .av { display:none } .chathead .back { width:40px } }
+.sure input { width:100%; min-height:46px; margin-top:14px; padding:10px 12px; border:0; border-radius:12px; background:var(--tert); box-shadow:inset 0 0 0 1px var(--line); color:var(--ink); font:16px var(--body); outline:none }
+.sure input:focus { box-shadow:inset 0 0 0 2px var(--accent) }
 .agentnote { width:fit-content; max-width:100%; margin-top:3px; padding:1px 7px; border-radius:6px; background:var(--tert); box-shadow:inset 0 0 0 1px var(--line); color:var(--ink2); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .chattitle { flex:1 }
 .search { display:block; width:100%; min-height:44px; margin:4px 0 8px; padding:0 14px; border:0; border-radius:12px; background:var(--card); box-shadow:inset 0 0 0 1px var(--line), var(--shadow); transition:box-shadow 150ms; color:var(--ink); font:400 15px var(--body); outline:none }
@@ -316,7 +328,7 @@ body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
 .compact.warn { box-shadow:inset 0 0 0 1px var(--warn) }
 .compact.urgent { box-shadow:inset 0 0 0 1px var(--danger) }
 .compact:disabled { opacity:.6 }
-@media (max-width: 380px) { .compact .cw { display:none } }
+@media (max-width: 599px) { .compact .cw { display:none } }
 .top .mac { flex:1 }
 /* Confirm box: centered card over a dimmed, blurred page */
 .sure { width:min(400px, calc(100% - 32px)); margin:auto; padding:22px 20px 18px; border:0; border-radius:20px; background:var(--card); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line), inset 0 1px 0 var(--hi), 0 24px 64px rgba(0,0,0,.45); animation:sure-in 220ms cubic-bezier(.2,.8,.2,1) }

@@ -300,6 +300,12 @@ const api = {
       ipcRenderer.on('butler:startAgent', handler)
       return () => ipcRenderer.removeListener('butler:startAgent', handler)
     },
+    /** Remote View changed the note on an agent ('' removes it). */
+    onSetNote: (cb: (payload: { agentId: string; note: string }) => void) => {
+      const handler = (_e: any, data: { agentId: string; note: string }) => cb(data)
+      ipcRenderer.on('remoteView:setNote', handler)
+      return () => ipcRenderer.removeListener('remoteView:setNote', handler)
+    },
     /** Remote View sent Butler a message while its chat is off: mount (and so resume) it. */
     onMountChat: (cb: () => void) => {
       const handler = () => cb()

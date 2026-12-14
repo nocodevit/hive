@@ -122,6 +122,7 @@ declare global {
         lastTurns: () => Promise<Record<string, { task: string; reply: string; at: number }>>
         offerAnswered: () => Promise<{ ok: boolean }>
         onState: (cb: (s: ButlerState) => void) => () => void
+        onSetNote: (cb: (payload: { agentId: string; note: string }) => void) => () => void
         onStartAgent: (cb: (payload: { agentId: string; mode: 'resume' | 'new' }) => void) => () => void
         onMountChat: (cb: () => void) => () => void
       }

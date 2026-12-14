@@ -3,7 +3,7 @@ import { journalDir, localDate, readJournalDay } from './butlerJournal'
 import { join } from 'path'
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, readdirSync, symlinkSync, unlinkSync, statSync, lstatSync, fstatSync } from 'fs'
 import { createRemoteView } from './remoteView'
-import { liteItems } from './remoteView/server'
+import { NOTE_MAX, chatRev, liteItems } from './remoteView/server'
 import { selectCompactBtnTier } from '../shared/context-size'
 import { buildAnswers, createQuestionWatch } from './remoteView/questions'
 import { createServer } from 'http'
@@ -218,7 +218,7 @@ import { createAgentWatch, agentWaitEvent } from './notifier'
 import { agentIdFromChatId } from './chatActivity'
 import { ROUTINE_NAME, isRoutineId } from '../shared/butler-routines'
 import type { NotifyTarget } from '../shared/notify'
-import { createHash, randomBytes } from 'crypto'
+import { randomBytes } from 'crypto'
 import type { IncomingMessage, ServerResponse } from 'http'
 import { parsePsForReap, orphanedHiveClaudePids } from './orphanReaper'
 import { buildMemSample, MEM_LOG_FILENAME, MEM_LOG_INTERVAL_MS } from './memLog'
@@ -895,7 +895,7 @@ ipcMain.handle('butler:agents', () => butlerRows())
 // Butler → Sessions: each agent's last task and last reply, re-read only when its log changes.
 const lastTurnCache = new Map<string, { key: string; turn: LastTurn }>()
 function lastTurns() {
-  const out: Record<string, LastTurn & { at: number }> = {}
+  const out: Record<string, LastTurn & { at: number; rev: string }> = {}
   for (const r of butlerRows()) {
     const log = getChatSessionInfo(`chat-${r.agentId}`)?.logPath || latestChatLogPath(join(DATA_DIR, 'chat-logs'), r.agentId)
     if (!log) continue
@@ -904,7 +904,7 @@ function lastTurns() {
       const key = `${log}:${st.mtimeMs}:${st.size}`
       let hit = lastTurnCache.get(r.agentId)
       if (hit?.key !== key) { hit = { key, turn: lastTurn(readLogTailLines(log)) }; lastTurnCache.set(r.agentId, hit) }
-      if (hit.turn.task || hit.turn.reply) out[r.agentId] = { ...hit.turn, at: st.mtimeMs }
+      if (hit.turn.task || hit.turn.reply) out[r.agentId] = { ...hit.turn, at: st.mtimeMs, rev: chatRev(log, st) }
     } catch { /* log gone or unreadable */ }
   }
   return out
@@ -921,7 +921,7 @@ function remoteButlerRow() {
   const live = !!getChatSessionInfo(REMOTE_BUTLER_CHAT)?.live
   const q = live ? questionWatch.question(REMOTE_BUTLER_CHAT) : undefined
   const perms = live ? questionWatch.permissions(REMOTE_BUTLER_CHAT).map(({ requestId, tool, hint }) => ({ requestId, tool, hint })) : []
-  let task = '', reply = '', updatedAt = 0
+  let task = '', reply = '', updatedAt = 0, rev: string | undefined
   try {
     const log = getChatSessionInfo(REMOTE_BUTLER_CHAT)?.logPath || latestChatLogPath(join(DATA_DIR, 'chat-logs'), 'butler')
     if (log && existsSync(log)) {
@@ -930,6 +930,7 @@ function remoteButlerRow() {
       const key = `${log}:${st.size}:${st.mtimeMs}`
       let hit = lastTurnCache.get('butler')
       if (hit?.key !== key) { hit = { key, turn: lastTurn(readLogTailLines(log)) }; lastTurnCache.set('butler', hit) }
+      rev = chatRev(log, st)
       task = (hit.turn.task ?? '').slice(0, 300); reply = (hit.turn.reply ?? '').slice(0, 300)
     }
   } catch { /* unreadable */ }
@@ -937,7 +938,7 @@ function remoteButlerRow() {
   return {
     agentId: 'butler', agent: 'Butler', project: '', role: 'Butler', updatedAt,
     state: !live ? 'off' as const : q || perms.length ? 'needs' as const : working ? 'working' as const : 'idle' as const,
-    permissions: perms, question: q && { requestId: q.requestId, questions: q.questions }, task, reply, ask: ''
+    permissions: perms, question: q && { requestId: q.requestId, questions: q.questions }, task, reply, ask: '', rev
   }
 }
 /** A message to Butler as the owner; mounts its chat in the window first when it is off. */
@@ -980,7 +981,7 @@ const remoteView = createRemoteView({
         const q = r.chatLive ? questionWatch.question(`chat-${r.agentId}`) : undefined
         const perms = r.chatLive ? questionWatch.permissions(`chat-${r.agentId}`).map(({ requestId, tool, hint }) => ({ requestId, tool, hint })) : []
         return {
-          agentId: r.agentId, agent: r.agent, project: r.project, role: r.role, note: r.note.slice(0, 200), updatedAt: r.updatedAt,
+          agentId: r.agentId, agent: r.agent, project: r.project, role: r.role, note: r.note.slice(0, NOTE_MAX), updatedAt: r.updatedAt, rev: turns[r.agentId]?.rev,
           state: !r.chatLive ? 'off' as const : w || q || perms.length ? 'needs' as const : r.activity === 'working' ? 'working' as const : 'idle' as const,
           permissions: perms, ...ctxOf(r.chatLive ? getChatContextPct(`chat-${r.agentId}`) : undefined), compacting: remoteCompacting.has(r.agentId) || undefined, question: q && { requestId: q.requestId, questions: q.questions }, task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' && !q && !perms.length ? w.text.slice(0, 300) : ''
         }
@@ -1038,6 +1039,19 @@ const remoteView = createRemoteView({
     },
     // Starts the chat when it is off, as a click on it in Hive would.
     update: () => updateNow(),
+    // The window owns the agents' data, so it makes the change; ok once it is saved.
+    setNote: async (agentId, note) => {
+      const now = () => butlerRows().find(r => r.agentId === agentId)
+      if (!now()) return { ok: false, error: 'no_such_agent' }
+      const to = BrowserWindow.getAllWindows()[0]?.webContents
+      if (!to) return { ok: false, error: 'not_saved' }
+      to.send('remoteView:setNote', { agentId, note })
+      for (let i = 0; i < 25; i++) {
+        if (now()?.note === note) return { ok: true }
+        await new Promise(r => setTimeout(r, 200))
+      }
+      return { ok: false, error: 'not_saved' }
+    },
     hive: () => ({ version: app.getVersion(), update: knownUpdate(app.getVersion()) }),
     compact: agentId => {
       const row = butlerRows().find(r => r.agentId === agentId)
@@ -1057,7 +1071,7 @@ const remoteView = createRemoteView({
       if (!log || !existsSync(log)) return { agent: row.agent, version: 'none', items: [] }
       const st = statSync(log)
       const items = parseChatTail(readLogTailLines(log), 120, 20000)
-      return { agent: row.agent, version: createHash('sha256').update(`${log}:${st.size}:${st.mtimeMs}:${lite ? 'lite' : 'full'}`).digest('hex').slice(0, 16), items: lite ? liteItems(items) : items }
+      return { agent: row.agent, version: chatRev(log, st), items: lite ? liteItems(items) : items }
     }
   }
 })

@@ -65,13 +65,14 @@ describe('http', () => {
   const approve = vi.fn(async (_id: string, _ok: boolean): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
   const reopen = vi.fn((_id: string): { ok: boolean; error?: string } => ({ ok: true }))
   const compact = vi.fn((_id: string): { ok: boolean; error?: string } => ({ ok: true }))
+  const setNote = vi.fn(async (_id: string, _n: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
   const update = vi.fn(async (): Promise<{ ok: boolean; error?: string; state?: 'latest' | 'installing'; version?: string }> => ({ ok: true, state: 'latest', version: '2.46.2' }))
   const closed = [{ id: 'c1', kind: 'email.reply', title: 'Old reply', subtitle: 'email', status: 'rejected' as const, at: 5, by: 'owner' as const }]
   beforeEach(async () => {
-    replies = false; todo.mockClear(); send.mockClear(); permit.mockClear(); approve.mockClear(); reopen.mockClear(); compact.mockClear(); update.mockClear(); p = pairing()
+    replies = false; todo.mockClear(); send.mockClear(); permit.mockClear(); approve.mockClear(); reopen.mockClear(); compact.mockClear(); update.mockClear(); setNote.mockClear(); p = pairing()
     const h = createViewHandler({
       hosts: () => [`127.0.0.1:${port}`], replies: () => replies, pairing: p, files: { '/': { type: 'text/html', body: 'page' } },
-      source: { agents: () => [], approvals: () => [], closed: () => closed, reopen, compact, update, hive: () => ({ version: '2.47.0', update: '2.48.0' }), send, answer, permit, approve, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: (id, lite) => (id === 'a1' ? { agent: 'Bob', version: lite ? 'v1-lite' : 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
+      source: { agents: () => [], approvals: () => [], closed: () => closed, reopen, compact, update, setNote, hive: () => ({ version: '2.47.0', update: '2.48.0' }), send, answer, permit, approve, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: (id, lite) => (id === 'a1' ? { agent: 'Bob', version: lite ? 'v1-lite' : 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
     })
     server = createServer((q, s) => void h(q, s))
     await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()))
@@ -194,6 +195,22 @@ describe('http', () => {
     expect(JSON.parse((await go({ origin, cookie }, { agentId: 'a1' })).text).error).toBe('busy')
     expect((await go({ origin, cookie }, { agentId: 'a1' })).status).toBe(200)
     expect(compact).toHaveBeenLastCalledWith('a1')
+  })
+  it('note: only when paired, allowed and from this page; trimmed, empty removes it', async () => {
+    const origin = `http://127.0.0.1:${port}`
+    const go = (headers: Record<string, string>, b: unknown) => call('/api/note', { method: 'POST', headers, body: JSON.stringify(b) })
+    expect((await go({ origin }, { agentId: 'a1', note: 'x' })).status).toBe(401)
+    const cookie = (await pair()).headers['set-cookie'][0].split(';')[0]
+    expect((await go({ origin, cookie }, { agentId: 'a1', note: 'x' })).status).toBe(403)
+    replies = true
+    expect((await go({ cookie }, { agentId: 'a1', note: 'x' })).status).toBe(403)
+    expect((await go({ origin, cookie }, { agentId: 'a1' })).status).toBe(400)
+    expect((await go({ origin, cookie }, { agentId: 'a1', note: 'x'.repeat(1001) })).status).toBe(400)
+    expect(setNote).not.toHaveBeenCalled()
+    expect((await go({ origin, cookie }, { agentId: 'a1', note: ' Billing owner ' })).status).toBe(200)
+    expect(setNote).toHaveBeenLastCalledWith('a1', 'Billing owner')
+    expect((await go({ origin, cookie }, { agentId: 'a1', note: '' })).status).toBe(200)
+    expect(setNote).toHaveBeenLastCalledWith('a1', '')
   })
   it('update: only when paired, allowed and from this page', async () => {
     const origin = `http://127.0.0.1:${port}`

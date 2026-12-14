@@ -7,6 +7,19 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.47.4] — 2026-12-14
+
+##### Remote View
+- **Chats keep receiving in the background.** Switch to another chat while an agent works: its reply is fetched as it arrives and is already there when you go back, at the newest message.
+- **Write to several agents at once.** One agent starting up no longer blocks sending to another.
+- **Edit an agent's note from the page.** Tap the note beside the agent's state, or "+ Note" when there is none (when control is on).
+- **A smaller chat header.** One line on wide screens, two on a phone, and less empty space at the sides of a chat.
+
+##### Fixes
+- **An open page updates itself.** After Hive is updated, the page reloads to the new version and keeps what you were typing. A page opened before this version needs one manual refresh.
+
+---
+
 ## [2.47.3] — 2026-12-10
 
 ##### Remote View

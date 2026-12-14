@@ -26,6 +26,8 @@ export interface ViewAgent {
   /** The question it waits on, answered from the page. */
   question?: { requestId: string; questions: OpenQuestion['questions'] }
   task: string; reply: string; ask: string; updatedAt: number
+  /** Version of its chat (same as ViewChat.version), so the page knows which chats to fetch in the background. */
+  rev?: string
   /** Context used, in percent; absent when unknown. */
   ctx?: number
   /** Hive's Compact-button tier for ctx. */
@@ -35,7 +37,11 @@ export interface ViewAgent {
 }
 export interface ViewChat { agent: string; version: string; items: { role: string; text: string }[] }
 type ChatItem = ViewChat['items'][number]
-/** Light mode: the owner's messages and the last thing the agent said in each turn; no tool steps. */
+/** Longest agent note the page shows and saves. */
+export const NOTE_MAX = 1000
+/** One version per state of a chat log. */
+export const chatRev = (log: string, st: { size: number; mtimeMs: number }) => createHash('sha256').update(`${log}:${st.size}:${st.mtimeMs}`).digest('hex').slice(0, 16)
+/** Lite: the owner's messages and the last thing the agent said in each turn; no tool steps. */
 export function liteItems(items: ChatItem[]): ChatItem[] {
   const out: ChatItem[] = []
   let last: ChatItem | null = null
@@ -64,6 +70,8 @@ export interface ViewSource {
   send(agentId: string, text: string): Promise<Result>
   /** Starts a /compact and returns at once; the agent row shows it running. */
   compact(agentId: string): Result
+  /** Changes the owner's note on an agent; '' removes it. Answers once Hive has saved it. */
+  setNote(agentId: string, note: string): Promise<Result>
   /** Installs the newest Hive; answers once staged, then Hive restarts. */
   update(): Promise<{ ok: boolean; error?: string; state?: 'latest' | 'installing'; version?: string }>
   /** The running Hive and a newer one seen by the update check. */
@@ -203,7 +211,7 @@ export function createViewHandler(deps: HandlerDeps) {
       const url = new URL(req.url || '/', 'http://view.local')
       const path = url.pathname
 
-      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer' || path === '/api/permit' || path === '/api/approve' || path === '/api/reopen' || path === '/api/todo' || path === '/api/compact' || path === '/api/update') {
+      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer' || path === '/api/permit' || path === '/api/approve' || path === '/api/reopen' || path === '/api/todo' || path === '/api/compact' || path === '/api/note' || path === '/api/update') {
         if (req.method !== 'POST') return json(405, { ok: false, error: 'method' })
         // Only this page may post: browsers always send Origin on a POST.
         const origin = req.headers.origin || ''
@@ -252,6 +260,11 @@ export function createViewHandler(deps: HandlerDeps) {
         }
         if (path === '/api/update') {
           const r = await deps.source.update().catch(() => ({ ok: false, error: 'update_failed' }))
+          return json(r.ok ? 200 : 409, r)
+        }
+        if (path === '/api/note') {
+          if (typeof body?.agentId !== 'string' || typeof body?.note !== 'string' || body.note.trim().length > NOTE_MAX) return json(400, { ok: false, error: 'bad_request' })
+          const r = await deps.source.setNote(body.agentId, body.note.trim()).catch(() => ({ ok: false, error: 'not_saved' }))
           return json(r.ok ? 200 : 409, r)
         }
         if (path === '/api/compact') {
