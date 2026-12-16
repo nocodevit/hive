@@ -219,10 +219,19 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await phone.getByRole('group', { name: 'Filter cards' }).getByRole('button', { name: /All/ }).click()
   await phone.getByRole('button', { name: /Reply to the landlord.*Dismissed/ }).click()
   await expect(phone.getByRole('button', { name: 'Discuss with Butler: Reply to the landlord' })).toBeVisible()
-  if (process.env.RV_SHOTS) {
-    await phone.setViewportSize({ width: 1280, height: 860 }); await phone.screenshot({ path: join(process.env.RV_SHOTS, 'approve-wide.png') })
-    await phone.setViewportSize({ width: 390, height: 844 })
-  }
+  // Wide: the cards sit beside Butler's chat only; another agent's chat keeps two columns.
+  await phone.setViewportSize({ width: 1400, height: 860 })
+  const queue = phone.getByRole('complementary', { name: 'Approve queue' })
+  await phone.goto(BASE + '/#/a/a1')
+  await expect(phone.getByRole('region', { name: 'Chat' })).toBeVisible()
+  await expect(queue).toBeHidden()
+  await phone.goto(BASE + '/#/a/butler')
+  await expect(queue.getByRole('group', { name: 'Approve: Lin · Weekly report' })).toBeVisible()
+  if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'approve-wide.png') })
+  await phone.goto(BASE + '/#/')
+  await expect(queue).toBeHidden()
+  await phone.setViewportSize({ width: 390, height: 844 })
+  await phone.goto(BASE + '/#/approve')
   // A long subtitle on a small phone stays inside the screen.
   await phone.setViewportSize({ width: 320, height: 640 })
   expect(await phone.getByRole('main').evaluate(m => Math.max(...Array.from(m.querySelectorAll('article,[role=group],div')).map(e => e.getBoundingClientRect().right)) - innerWidth)).toBeLessThanOrEqual(0)

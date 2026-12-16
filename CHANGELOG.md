@@ -7,6 +7,14 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.48.2] — 2026-12-16
+
+##### Remote View
+- **Softer honeycomb.** Agent cells have rounded corners, a light rim, a soft gradient and a glow (amber when the agent needs you, purple for Butler).
+- **Cards to approve sit beside Butler's chat only.** On a wide screen, other agents' chats keep two columns.
+
+---
+
 ## [2.48.1] — 2026-12-16
 
 ##### Fixes

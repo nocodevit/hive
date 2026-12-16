@@ -370,12 +370,13 @@
     ui.sideList.scrollTop = keep
     if (focus) ui.sideList.querySelector('[data-only="' + focus + '"]')?.focus()
   }
-  // Wide: the cards stay beside the chat, so deciding never leaves it.
+  // Wide: the cards to approve sit beside Butler's chat only; other chats keep two columns.
   const roomy = matchMedia('(min-width:1240px)')
   roomy.addEventListener('change', () => { if (ui) drawPage() })
+  const queueShown = () => roomy.matches && view.kind === 'chat' && view.id === 'butler' && approvals.length > 0
   const typing = box => box.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)
   function drawQueue() {
-    const q = ui.queue, on = roomy.matches && view.kind !== 'approve' && approvals.length > 0
+    const q = ui.queue, on = queueShown()
     q.hidden = !on
     if (!on) { if (q.firstChild) q.replaceChildren(); keys.queue = ''; return }
     const key = JSON.stringify([approvals, replies, busy, errs, Math.floor(Date.now() / 60000)])
@@ -480,7 +481,7 @@
     const n = needCount(), out = [pageHead('Home', agents.length + ' agents' + (n ? ' · ' + n + ' need you' : ''))]
     const g = el('div', 'peeks')
     for (const a of agents.filter(a => a.state === 'needs').sort((a, b) => b.updatedAt - a.updatedAt)) g.append(replies && a.permissions && a.permissions.length ? permCard(a, a.permissions[0], true) : peek(avatar(a), a.agent, gist(a).line || 'Needs you', agentHash(a.agentId)))
-    if (approvals.length && !roomy.matches) { const v = el('span', 'av bt'); v.append(icon('approve')); g.append(peek(v, approvals.length + ' to approve', approvals.map(ap => ap.name).join(', '), '#/approve')) }
+    if (approvals.length) { const v = el('span', 'av bt'); v.append(icon('approve')); g.append(peek(v, approvals.length + ' to approve', approvals.map(ap => ap.name).join(', '), '#/approve')) }
     if (g.firstChild) out.push(g)
     if (!agents.length) return [...out, el('div', 'card empty', 'No agents yet.')]
     return [...out, label('Agents', ['Search', '#/agents']), ...comb()]

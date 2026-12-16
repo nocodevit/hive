@@ -6,6 +6,7 @@ import html from './web/index.html?raw'
 import js from './web/app.js?raw'
 import css from './web/app.css?raw'
 import manifest from './web/manifest.webmanifest?raw'
+import hex from './web/hex.svg?raw'
 import icon from './web/icon.png?inline'
 import { searchScript } from '../../shared/sidebar-search'
 
@@ -16,6 +17,7 @@ const FILES = {
   '/app.js': { type: 'text/javascript; charset=utf-8', body: js },
   '/search.js': { type: 'text/javascript; charset=utf-8', body: searchScript() },
   '/app.css': { type: 'text/css; charset=utf-8', body: css },
+  '/hex.svg': { type: 'image/svg+xml', body: hex },
   '/manifest.webmanifest': { type: 'application/manifest+json', body: manifest },
   '/icon.png': { type: 'image/png', body: Buffer.from(icon.slice(icon.indexOf(',') + 1), 'base64') }
 }
