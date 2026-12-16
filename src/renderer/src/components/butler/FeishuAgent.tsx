@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { AskTopic, FeishuAgentSettings, FeishuAgentView, FeishuLogEntry, LockedTopic } from '../../lib/feishu-agent-types'
+import { Select } from '../Select'
 
 const RECALL_MS = 24 * 3600_000
 const RELATION_OPTS: Array<[string, string]> = [['unknown', '—'], ['boss', 'Manager'], ['report', 'Reports to me'], ['peer', 'Colleague'], ['requester', 'Other team']]
@@ -56,15 +57,12 @@ const Chip = ({ children, onRemove, title }: { children: React.ReactNode; onRemo
 function AddChip({ onAdd, label, options }: { onAdd: (v: string) => void; label: string; options?: Array<[string, string]> }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
-  if (!open) return <button onClick={() => setOpen(true)} aria-label={label} className="px-2 py-0.5 rounded-full bg-bg-primary text-[12px] text-accent cursor-pointer">＋</button>
   if (options) return (
-    <select autoFocus aria-label={label} onBlur={() => setOpen(false)} defaultValue=""
-      onChange={e => { if (e.target.value) onAdd(e.target.value); setOpen(false) }}
-      className="px-2 py-0.5 rounded-lg bg-bg-secondary border border-border text-[12px] text-text-primary">
-      <option value="">{options.length ? 'Pick…' : 'No one yet'}</option>
-      {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-    </select>
+    <Select label={label} value="" placeholder={options.length ? '＋' : 'No one yet'} disabled={!options.length}
+      options={options.map(([id, name]) => ({ value: id, label: name }))} onChange={onAdd}
+      className="px-2 py-0.5 rounded-full bg-bg-primary text-[12px] text-accent" />
   )
+  if (!open) return <button onClick={() => setOpen(true)} aria-label={label} className="px-2 py-0.5 rounded-full bg-bg-primary text-[12px] text-accent cursor-pointer">＋</button>
   const done = () => { if (text.trim()) onAdd(text.trim()); setText(''); setOpen(false) }
   return (
     <input autoFocus aria-label={label} value={text} onChange={e => setText(e.target.value)} onBlur={done}
@@ -278,11 +276,10 @@ export function FeishuAgentSettings() {
               {Object.entries(v.senders).map(([id, name]) => (
                 <label key={id} className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-bg-primary text-[12px]">
                   <span className="flex-1 min-w-0 truncate text-text-primary">{name || id.slice(0, 12)}</span>
-                  <select aria-label={`${name || id} relation`} value={v.people[id] ?? 'unknown'}
-                    onChange={async e => setV(await window.api.feishuAgent.setPerson(id, e.target.value))}
-                    className="px-2 py-0.5 rounded-lg bg-bg-secondary border border-border text-[12px] text-text-primary">
-                    {RELATION_OPTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                  </select>
+                  <Select label={`${name || id} relation`} value={v.people[id] ?? 'unknown'}
+                    options={RELATION_OPTS.map(([k, l]) => ({ value: k, label: l }))}
+                    onChange={async r => setV(await window.api.feishuAgent.setPerson(id, r))}
+                    className="px-2 py-0.5 rounded-lg bg-bg-secondary border border-border text-[12px] text-text-primary" />
                 </label>
               ))}
             </div>

@@ -3,6 +3,7 @@ import Modal from './Modal'
 import Markdown from 'react-markdown'
 import type { AgentTemplate, TemplateSection, Agent, SkillInfo } from '../types'
 import { TRAIT_OPTIONS } from '../types'
+import { Select } from './Select'
 
 interface Props {
   open: boolean
@@ -90,10 +91,8 @@ export default function EditTemplateModal({ open, template, agents, availableSki
               >{d}</button>
             ))}
           </div>
-          <select value={role} onChange={e => setRole(e.target.value)}
-            className="flex-1 px-3 py-1.5 rounded-lg bg-bg-primary border border-border text-text-primary text-sm cursor-pointer focus:outline-none focus:border-accent">
-            {roles.map(r => <option key={r} value={r}>{r}</option>)}
-          </select>
+          <Select label="Role" value={role} options={roles.map(r => ({ value: r, label: r }))} onChange={setRole}
+            className="flex-1 px-3 py-1.5 rounded-lg bg-bg-primary border border-border text-text-primary text-sm hover:border-accent" />
         </div>
 
         {/* Sections */}
@@ -125,17 +124,13 @@ export default function EditTemplateModal({ open, template, agents, availableSki
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-[11px] text-text-muted uppercase mb-1">Model</label>
-            <select value={model} onChange={e => setModel(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-lg bg-bg-primary border border-border text-text-primary text-sm cursor-pointer focus:outline-none focus:border-accent">
-              <option value="inherit">Inherit</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option>
-            </select>
+            <Select label="Model" value={model} options={[{ value: 'inherit', label: 'Inherit' }, { value: 'opus', label: 'Opus' }, { value: 'sonnet', label: 'Sonnet' }, { value: 'haiku', label: 'Haiku' }]} onChange={setModel}
+              className="w-full px-3 py-1.5 rounded-lg bg-bg-primary border border-border text-text-primary text-sm hover:border-accent" />
           </div>
           <div>
             <label className="block text-[11px] text-text-muted uppercase mb-1">Effort</label>
-            <select value={effort} onChange={e => setEffort(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-lg bg-bg-primary border border-border text-text-primary text-sm cursor-pointer focus:outline-none focus:border-accent">
-              <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="max">Max</option>
-            </select>
+            <Select label="Effort" value={effort} options={[{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }, { value: 'max', label: 'Max' }]} onChange={setEffort}
+              className="w-full px-3 py-1.5 rounded-lg bg-bg-primary border border-border text-text-primary text-sm hover:border-accent" />
           </div>
         </div>
 

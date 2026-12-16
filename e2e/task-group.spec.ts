@@ -115,14 +115,14 @@ test.describe('Task Group Creation Flow', () => {
     await page.waitForTimeout(500)
 
     // Assign Manager (first dropdown) → Alice
-    const selects = page.locator('select')
-    await selects.nth(0).selectOption('a1') // Alice as Manager
+    const pick = async (box: string, opt: RegExp) => { await page.getByRole('combobox', { name: box }).click(); await page.getByRole('listbox', { name: box }).getByRole('option', { name: opt }).click() }
+    await pick('Manager', /^Alice/)
 
     // Assign QA (second dropdown) → Charlie
-    await selects.nth(1).selectOption('a3') // Charlie as QA
+    await pick('QA', /^Charlie/)
 
     // Assign Critic (third dropdown) → Diana
-    await selects.nth(2).selectOption('a4') // Diana as Critic
+    await pick('Critic', /^Diana/)
 
     // Check Bob as Worker
     await page.locator('label:has-text("Bob")').locator('input[type="checkbox"]').check()

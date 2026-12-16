@@ -56,6 +56,7 @@ import { BotanicSound } from './components/BotanicSound'
 import { confirmDialog } from './components/ConfirmDialog'
 import { type VoiceEvent, useAutoSendPrefs, setAutoSendPrefs, AUTO_SEND_DELAY_MIN_MS, AUTO_SEND_DELAY_MAX_MS } from './lib/voice-autosend'
 import { CHAT } from './components/hive-chat/crush-styles'
+import { Select } from './components/Select'
 
 function StatusDot({ status }: { status: Agent['status'] }) {
   const colors = {
@@ -956,6 +957,7 @@ export default function App() {
   const butlerStartRef = useRef(butlerStart)
   butlerStartRef.current = butlerStart
   useEffect(() => window.api.butler.onStartAgent(p => butlerStartRef.current(p)), [])
+  useEffect(() => window.api.onNotice(({ title, message }) => { void confirmDialog({ title, message, confirmLabel: 'OK', cancelLabel: '', destructive: false }) }), [])
   useEffect(() => window.api.butler.onSetNote(({ agentId, note }) => updateAgent(agentId, { note: note || undefined })), [])
 
   const resizePanel = useCallback((panel: 'projects' | 'files', delta: number) => {
@@ -2444,15 +2446,10 @@ export default function App() {
                           >{dept}</button>
                         ))}
                       </div>
-                      <select
-                        value={selectedAgent.role || ''}
-                        onChange={(e) => updateAgent(selectedAgent.id, { role: e.target.value })}
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-bg-primary border border-border text-text-primary text-sm cursor-pointer focus:outline-none focus:border-accent transition-colors"
-                      >
-                        {(selectedAgent.department === 'R&D' || selectedAgent.type === 'coding' ? RND_ROLES : NON_RND_ROLES).map((r) => (
-                          <option key={r} value={r}>{r}</option>
-                        ))}
-                      </select>
+                      <Select label="Role" value={selectedAgent.role || ''}
+                        options={(selectedAgent.department === 'R&D' || selectedAgent.type === 'coding' ? RND_ROLES : NON_RND_ROLES).map((r) => ({ value: r, label: r }))}
+                        onChange={(role) => updateAgent(selectedAgent.id, { role })}
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-bg-primary border border-border text-text-primary text-sm hover:border-accent transition-colors" />
                     </div>
                     <input
                       type="text"
@@ -3175,10 +3172,9 @@ export default function App() {
                 </div>
                 <div className="flex items-center justify-between px-4 py-2.5 border-b border-border">
                   <span className="text-sm text-text-primary">Max logs</span>
-                  <select value={appPrefs.maxLogs} onChange={(e) => setAppPrefs((p) => ({ ...p, maxLogs: Number(e.target.value) }))}
-                    className="text-sm bg-bg-hover text-text-primary rounded px-2 py-1 cursor-pointer border-none">
-                    {[50, 100, 200, 500].map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
+                  <Select label="Max logs" value={String(appPrefs.maxLogs)} options={['50', '100', '200', '500'].map((n) => ({ value: n, label: n }))}
+                    onChange={(n) => setAppPrefs((p) => ({ ...p, maxLogs: Number(n) }))}
+                    className="text-sm bg-bg-hover text-text-primary rounded-lg px-2.5 py-1" />
                 </div>
                 {/* v2.8.2: chat font size — global preference. Applies to
                     every project's chat pane. Was previously per-project
@@ -3267,15 +3263,10 @@ export default function App() {
                 </div>
                 <div className="px-4 py-2.5 flex items-center justify-between gap-3">
                   <span className="text-sm text-text-primary">Model</span>
-                  <select
-                    aria-label="Voice transcription model"
-                    value={appPrefs.voiceModel || 'gpt-4o-mini-transcribe'}
-                    onChange={(e) => setAppPrefs((p) => ({ ...p, voiceModel: e.target.value }))}
-                    className="px-2.5 py-1.5 rounded-lg bg-bg-primary border border-border text-text-primary text-[13px] focus:outline-none focus:border-accent"
-                  >
-                    <option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe — cheapest (~$0.003/min)</option>
-                    <option value="gpt-transcribe">gpt-transcribe — better on short phrases (~$0.0045/min)</option>
-                  </select>
+                  <Select label="Voice transcription model" value={appPrefs.voiceModel || 'gpt-4o-mini-transcribe'}
+                    options={[{ value: 'gpt-4o-mini-transcribe', label: 'gpt-4o-mini-transcribe — cheapest (~$0.003/min)' }, { value: 'gpt-transcribe', label: 'gpt-transcribe — better on short phrases (~$0.0045/min)' }]}
+                    onChange={(voiceModel) => setAppPrefs((p) => ({ ...p, voiceModel }))}
+                    className="px-2.5 py-1.5 rounded-lg bg-bg-primary border border-border text-text-primary text-[13px] hover:border-accent" />
                 </div>
                 <div className="px-4 py-2.5 border-t border-border">
                   <div className="flex items-center justify-between gap-3">

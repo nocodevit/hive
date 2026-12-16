@@ -23,7 +23,7 @@ export interface ConfirmOptions {
   message: string
   /** Confirm button label. Default 'Confirm'. */
   confirmLabel?: string
-  /** Cancel button label. Default 'Cancel'. */
+  /** Cancel button label. Default 'Cancel'; '' = no Cancel (a notice with one button). */
   cancelLabel?: string
   /** True → confirm button rendered as destructive (red). Default true;
    * pass false for benign confirms. */
@@ -88,12 +88,12 @@ function ConfirmDialog({
           >{message}</p>
         </div>
         <div className="flex items-center justify-end gap-2 px-6 pb-5">
-          <button
+          {cancelLabel && <button
             data-testid="confirm-cancel"
             onClick={() => close(false)}
             className="px-4 py-1.5 rounded-lg text-sm font-medium text-text-primary
               border border-border hover:bg-bg-hover transition-colors cursor-pointer"
-          >{cancelLabel}</button>
+          >{cancelLabel}</button>}
           <button
             data-testid="confirm-ok"
             onClick={() => close(true)}

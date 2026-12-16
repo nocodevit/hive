@@ -294,6 +294,12 @@ const api = {
       return () => ipcRenderer.removeListener('claude:install:output', handler)
     }
   },
+  /** A short message from Hive (e.g. a manual update check), shown in Hive's own dialog. */
+  onNotice: (cb: (n: { title: string; message: string }) => void) => {
+    const handler = (_e: any, n: { title: string; message: string }) => cb(n)
+    ipcRenderer.on('hive:notice', handler)
+    return () => ipcRenderer.removeListener('hive:notice', handler)
+  },
   butler: {
     onStartAgent: (cb: (payload: { agentId: string; mode: 'resume' | 'new' }) => void) => {
       const handler = (_e: any, data: { agentId: string; mode: 'resume' | 'new' }) => cb(data)

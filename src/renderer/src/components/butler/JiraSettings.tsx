@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Select } from '../Select'
 
 type Role = 'request' | 'product' | 'engineering'
 interface ProjectRow { key: string; role: Role; final: string; waiting: string; analysis: string; note: string; closed: string; designPath: string }
@@ -164,9 +165,8 @@ export function JiraSettings() {
         {form.projects.map((r, i) => (
           <div key={i} className="flex items-center gap-1.5">
             <input aria-label={`Project ${i + 1} key`} value={r.key} placeholder="KEY" onChange={e => setRow(i, { key: e.target.value })} className={`${input} w-20 font-mono`} />
-            <select aria-label={`Project ${i + 1} role`} value={r.role} onChange={e => setRow(i, { role: e.target.value as Role })} className={`${input} w-28`}>
-              <option value="request">Request</option><option value="product">Product</option><option value="engineering">Engineering</option>
-            </select>
+            <Select label={`Project ${i + 1} role`} value={r.role} onChange={role => setRow(i, { role })} className={`${input} w-28`}
+              options={[{ value: 'request' as Role, label: 'Request' }, { value: 'product' as Role, label: 'Product' }, { value: 'engineering' as Role, label: 'Engineering' }]} />
             {r.role === 'request' && <input aria-label={`Project ${i + 1} final status`} value={r.final} placeholder="Final status" onChange={e => setRow(i, { final: e.target.value })} className={`${input} w-28`} />}
             <input aria-label={`Project ${i + 1} note`} value={r.note} placeholder="What it holds" onChange={e => setRow(i, { note: e.target.value })} className={`${input} flex-1`} />
             <button aria-label={`Remove project ${i + 1}`} onClick={() => set({ projects: form.projects.filter((_, j) => j !== i) })} className="text-text-muted cursor-pointer px-1">×</button>

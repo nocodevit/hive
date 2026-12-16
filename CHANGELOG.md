@@ -7,6 +7,13 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.48.1] — 2026-12-16
+
+##### Fixes
+- **No system pop-ups or pickers anywhere.** "Hive is up to date" and "Update check failed" now show in Hive's own dialog, and every dropdown (role, model, effort, sort, group, Jira and Feishu settings, Task Group) and the todo due date use Hive's own menus and calendar, with full keyboard use.
+
+---
+
 ## [2.48.0] — 2026-12-14
 
 ##### Remote View

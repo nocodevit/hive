@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Select } from '../Select'
 
 type View = Awaited<ReturnType<typeof window.api.remote.view>>
 type Device = View['devices'][number]
@@ -138,11 +139,9 @@ function DeviceRow({ d, setPeer }: { d: Device; setPeer: (id: string, p: Paramet
           <input value={name} onChange={e => setName(e.target.value)} onBlur={() => { if (name.trim() && name !== d.allowed?.name) void setPeer(d.id, { name: name.trim() }) }}
             aria-label={`Name for ${d.name}`} title="The name Butler uses: ./hive remote send NAME"
             className="w-24 h-6 rounded-md bg-bg-primary border border-border px-2 text-[12px] text-text-primary focus:outline-none focus:border-accent" />
-          <select value={d.allowed!.mode} onChange={e => void setPeer(d.id, { mode: e.target.value as 'ask' | 'auto' })} aria-label={`What happens with ${d.name}'s messages`}
-            className="h-6 rounded-md bg-bg-primary border border-border px-1 text-[12px] text-text-primary cursor-pointer">
-            <option value="ask">Ask me first</option>
-            <option value="auto">Straight to Butler</option>
-          </select>
+          <Select label={`What happens with ${d.name}'s messages`} value={d.allowed!.mode} onChange={mode => void setPeer(d.id, { mode })}
+            options={[{ value: 'ask' as const, label: 'Ask me first' }, { value: 'auto' as const, label: 'Straight to Butler' }]}
+            className="h-6 rounded-md bg-bg-primary border border-border px-2 text-[12px] text-text-primary" />
         </>
       )}
     </div>

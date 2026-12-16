@@ -3,6 +3,7 @@ import { DiscussButton, type OnDiscuss } from './DiscussButton'
 import { AnimatePresence, motion } from 'motion/react'
 import { offerUndo, popover, row, SMOOTH, SNAPPY } from '../../lib/motion'
 import { groupTodos, isOverdue, PRIORITIES, priMeta, priOf, SOURCE_LABEL, sortTodos, todoDiscussText, tomorrow, whenShort, WORK_CHIP, type GroupBy, type Priority, type SortBy, type TodoView } from '../../lib/butler-todos'
+import { DateField, Select } from '../Select'
 
 const PREF = 'hive:todo-view'
 const readPref = (): { group: GroupBy; sort: SortBy } => {
@@ -221,12 +222,12 @@ export function TodoTab({ visible, onDiscuss, onCard }: { visible: boolean; onDi
             </button>
           ))}
         </span>
-        <input type="date" value={due} onChange={e => setDue(e.target.value)} aria-label="Due date" className="w-[118px] px-1.5 rounded-lg bg-bg-primary border border-border text-[12px] text-text-secondary" />
+        <DateField label="Due date" placeholder="Due" value={due} onChange={setDue} className="w-[86px] px-2 rounded-lg bg-bg-primary border border-border text-[12px] text-text-secondary hover:border-accent" />
         <button onClick={add} disabled={!title.trim()} className="px-3 rounded-lg bg-accent text-text-on-purple text-[12px] font-semibold cursor-pointer disabled:opacity-50">Add</button>
       </div>
       <div className="flex items-center gap-1.5 text-[11.5px] text-text-muted">
-        Group <select value={group} onChange={e => pick({ group: e.target.value as GroupBy })} aria-label="Group by" className={sel}><option value="created">Created</option><option value="source">Source</option><option value="due">Due</option><option value="priority">Priority</option></select>
-        Sort <select value={sort} onChange={e => pick({ sort: e.target.value as SortBy })} aria-label="Sort by" className={sel}><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="due">Due date</option></select>
+        Group <Select label="Group by" value={group} onChange={g => pick({ group: g })} className={sel} options={[{ value: 'created' as GroupBy, label: 'Created' }, { value: 'source' as GroupBy, label: 'Source' }, { value: 'due' as GroupBy, label: 'Due' }, { value: 'priority' as GroupBy, label: 'Priority' }]} />
+        Sort <Select label="Sort by" value={sort} onChange={v => pick({ sort: v })} className={sel} options={[{ value: 'newest' as SortBy, label: 'Newest' }, { value: 'oldest' as SortBy, label: 'Oldest' }, { value: 'due' as SortBy, label: 'Due date' }]} />
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search" aria-label="Search todos" className={`${sel} flex-1 min-w-0`} />
         {open.length > 0 && !picking && <button onClick={() => setPicking(true)} className={`${sel} cursor-pointer hover:text-text-primary`}>Select</button>}
       </div>

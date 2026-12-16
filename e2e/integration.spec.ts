@@ -339,10 +339,10 @@ test.describe.serial('Integration Test', () => {
     await page.getByRole('button', { name: 'Create Task Group' }).click()
     await page.waitForTimeout(500)
 
-    const selects = page.locator('select')
-    await selects.nth(0).selectOption({ label: '[TEST] Manager (GM)' })
-    await selects.nth(1).selectOption({ label: '[TEST] QA (QA)' })
-    await selects.nth(2).selectOption({ label: '[TEST] Critic (Engineering)' })
+    const pick = async (box: string, opt: RegExp) => { await page.getByRole('combobox', { name: box }).click(); await page.getByRole('listbox', { name: box }).getByRole('option', { name: opt }).click() }
+    await pick('Manager', /^\[TEST\] Manager \(GM\)$/)
+    await pick('QA', /^\[TEST\] QA \(QA\)$/)
+    await pick('Critic', /^\[TEST\] Critic \(Engineering\)$/)
     await page.getByRole('checkbox', { name: '[TEST] Worker-1' }).first().check()
     await page.getByRole('checkbox', { name: '[TEST] Worker-2' }).first().check()
 

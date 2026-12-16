@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { popover } from '../../lib/motion'
+import { useAnchored } from '../../lib/anchor'
 
 /** An agent the work can be dispatched to. */
 export interface DiscussTarget { agentId: string; agent: string; projectId: string; project: string; activity: 'working' | 'waiting' | 'off' }
@@ -9,21 +10,8 @@ export interface DiscussTarget { agentId: string; agent: string; projectId: stri
 export type OnDiscuss = (text: string, to?: DiscussTarget) => void
 
 const DOT = { working: 'bg-status-working', waiting: 'bg-status-waiting', off: 'bg-text-muted/40' } as const
-const GAP = 4
-const EDGE = 8
 const MENU_W = 240
 const MENU_MAX = 320
-
-/** Where the menu fits: below the trigger, or above when there is more room there; never past the window. */
-function place(r: DOMRect) {
-  const below = window.innerHeight - r.bottom - GAP - EDGE
-  const above = r.top - GAP - EDGE
-  const down = below >= Math.min(MENU_MAX, above)
-  const left = Math.max(EDGE, Math.min(r.left, window.innerWidth - MENU_W - EDGE))
-  return down
-    ? { left, top: r.bottom + GAP, maxHeight: Math.min(MENU_MAX, below), origin: 'top left' }
-    : { left, bottom: window.innerHeight - r.top + GAP, maxHeight: Math.min(MENU_MAX, above), origin: 'bottom left' }
-}
 
 /** "💬 Discuss" talks it over with Butler; "📤 Dispatch ▾" sends it to one agent, listed by project. */
 export function DiscussButton({ subject, text, onDiscuss, compact = false, className = '' }: {
@@ -31,29 +19,10 @@ export function DiscussButton({ subject, text, onDiscuss, compact = false, class
 }) {
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<DiscussTarget[]>([])
-  const [pos, setPos] = useState<ReturnType<typeof place> | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    if (!open || !trigger.current) return
-    const update = () => trigger.current && setPos(place(trigger.current.getBoundingClientRect()))
-    update()
-    window.addEventListener('resize', update)
-    window.addEventListener('scroll', update, true)
-    return () => { window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true) }
-  }, [open])
-  useEffect(() => {
-    if (!open) return
-    window.api.butler.agents().then(r => setRows(r as DiscussTarget[])).catch(() => {})
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent) { if (e.key === 'Escape') setOpen(false); return }
-      const t = e.target as Node
-      if (!trigger.current?.contains(t) && !menu.current?.contains(t)) setOpen(false)
-    }
-    document.addEventListener('mousedown', close)
-    document.addEventListener('keydown', close)
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close) }
-  }, [open])
+  const pos = useAnchored(open, () => setOpen(false), trigger, menu, MENU_W, MENU_MAX)
+  useEffect(() => { if (open) window.api.butler.agents().then(r => setRows(r as DiscussTarget[])).catch(() => {}) }, [open])
   const projects = [...new Set(rows.map(r => r.project))]
   const go = (to?: DiscussTarget) => { setOpen(false); onDiscuss(text(), to) }
   const base = 'h-7 rounded-lg text-[12px] text-text-secondary hover:bg-bg-hover inline-flex items-center gap-1 cursor-pointer'

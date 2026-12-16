@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import Modal from './Modal'
 import type { Agent, TaskGroup, TaskGroupRole } from '../types'
+import { Select } from './Select'
 
 interface Props {
   open: boolean
@@ -56,16 +57,9 @@ export default function CreateTaskGroupModal({ open, onClose, projectId, agents,
       <div key={role} className="flex items-center gap-3">
         <span className="w-5 text-center" style={{ color: cfg.color }}>{cfg.icon}</span>
         <label className="text-xs text-text-muted w-16">{cfg.label}</label>
-        <select
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="flex-1 bg-bg-primary border border-border rounded-lg px-3 py-1.5 text-sm text-text-primary cursor-pointer"
-        >
-          <option value="">Select agent...</option>
-          {available(value).map(a => (
-            <option key={a.id} value={a.id}>{a.name} ({a.role})</option>
-          ))}
-        </select>
+        <Select label={cfg.label} value={value} placeholder="Select agent..." onChange={onChange}
+          options={available(value).map(a => ({ value: a.id, label: `${a.name} (${a.role})` }))}
+          className="flex-1 bg-bg-primary border border-border rounded-lg px-3 py-1.5 text-sm text-text-primary hover:border-accent" />
       </div>
     )
   }

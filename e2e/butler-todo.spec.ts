@@ -119,7 +119,8 @@ test('group by source; "+" on an Approve card makes a todo about it', async () =
   await card.getByRole('button', { name: 'Add Pod · SOW 改动是否进 DEV to Todo' }).click()
   await expect(card.getByRole('button', { name: 'Add Pod · SOW 改动是否进 DEV to Todo' })).toBeDisabled()
   await panel().getByRole('tab', { name: /Todo/ }).click()
-  await panel().getByLabel('Group by').selectOption('source')
+  await panel().getByRole('combobox', { name: 'Group by' }).click()
+  await panel().page().getByRole('option', { name: 'Source' }).click()
   const feishu = panel().getByRole('group', { name: 'Feishu' })
   await expect(feishu).toContainText('Pod · 是否进 DEV')
   await feishu.getByText('Pod · 是否进 DEV').first().click()
@@ -177,4 +178,23 @@ test('an agent reports DONE: the todo says "check it"; send back needs a reachab
   await expect(panel().getByRole('group', { name: 'Completed' }).getByLabel('Todo: 修 checkout 合计')).toBeAttached()
   const after = await (await fetch('http://127.0.0.1:17896/tasks', { headers: { 'X-Hive-Token': token } })).json()
   expect(after.tasks[0]).toMatchObject({ tag: '#7e57da7a', state: 'closed', status: 'done' })
+})
+
+test('due date and grouping use Hive\'s own pickers, not the system ones', async () => {
+  await panel().getByRole('tab', { name: /Todo/ }).click()
+  await expect(page.locator('select, input[type="date"]')).toHaveCount(0)
+  await panel().getByLabel('New todo').fill('Renew the domain')
+  await panel().getByRole('button', { name: 'Due date' }).click()
+  const cal = page.getByRole('dialog', { name: 'Due date' })
+  await expect(cal).toBeVisible()
+  if (process.env.RV_SHOTS) { await expect.poll(() => cal.evaluate(e => getComputedStyle(e).opacity)).toBe('1'); await page.screenshot({ path: join(process.env.RV_SHOTS, 'due.png') }) }
+  await cal.getByRole('button', { name: 'Tomorrow' }).click()
+  await panel().getByRole('button', { name: 'Add', exact: true }).click()
+  const d = new Date(); d.setDate(d.getDate() + 1)
+  const want = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  await expect.poll(() => readFileSync(join(BUTLER, 'todos.jsonl'), 'utf8')).toContain(`"due":"${want}"`)
+  await panel().getByRole('combobox', { name: 'Sort by' }).click()
+  if (process.env.RV_SHOTS) { await expect.poll(() => page.getByRole('listbox', { name: 'Sort by' }).evaluate(e => getComputedStyle(e).opacity)).toBe('1'); await page.screenshot({ path: join(process.env.RV_SHOTS, 'sort.png') }) }
+  await page.getByRole('listbox', { name: 'Sort by' }).getByRole('option', { name: 'Due date' }).click()
+  await expect(panel().getByRole('combobox', { name: 'Sort by' })).toContainText('Due date')
 })

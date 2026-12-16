@@ -9,13 +9,12 @@
  *   3. When a newer release is found, showReleaseNotes() opens a custom
  *      BrowserWindow (see release-notes-window.ts) that renders the full
  *      markdown release body, keeps the "View on GitHub" link click
- *      non-destructive, and streams download progress inline. Native
- *      dialog.showMessageBox is only used for the tiny "up to date" and
- *      "check failed" states where scroll/markdown don't matter.
+ *      non-destructive, and streams download progress inline. "Up to
+ *      date" and "check failed" show in Hive's own dialog (never native).
  *   4. All operations are graceful: network fail = silent skip on
  *      auto-check, informative dialog on manual check.
  */
-import { app, dialog, net } from 'electron'
+import { app, BrowserWindow, net } from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
@@ -23,6 +22,15 @@ import { showReleaseNotes } from './release-notes-window.js'
 import { compareVersions, cumulativeNotes, releasesApiUrl, releasesListUrl, type ReleaseNote } from './version'
 
 export { compareVersions }
+
+/** A short answer to a manual check, in Hive's own dialog in the main window. */
+function notice(title: string, message: string): void {
+  const win = BrowserWindow.getAllWindows().find(w => !w.isDestroyed() && w.webContents.getURL().includes('index.html')) ?? BrowserWindow.getFocusedWindow()
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.webContents.send('hive:notice', { title, message })
+}
 
 const RELEASES_API = releasesApiUrl(process.env.HIVE_RELEASES_API)
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000  // 24h
@@ -140,13 +148,7 @@ export async function checkForUpdates(silent = false): Promise<void> {
   if (!release) {
     saveState(state)
     if (!silent) {
-      dialog.showMessageBox({
-        type: 'warning',
-        title: 'Update check failed',
-        message: 'Could not reach GitHub to check for updates.',
-        detail: 'Check your internet connection and try again. You can also visit https://github.com/nocodevit/hive/releases manually.',
-        buttons: ['OK']
-      })
+      notice('Update check failed', 'Could not reach GitHub to check for updates. Check your internet connection and try again. You can also visit https://github.com/nocodevit/hive/releases manually.')
     }
     return
   }
@@ -157,12 +159,7 @@ export async function checkForUpdates(silent = false): Promise<void> {
   const isNewer = compareVersions(release.tag_name, currentVersion) > 0
   if (!isNewer) {
     if (!silent) {
-      dialog.showMessageBox({
-        type: 'info',
-        title: 'Hive is up to date',
-        message: `You're on the latest version (${currentVersion}) ✓`,
-        buttons: ['OK']
-      })
+      notice('Hive is up to date', `You're on the latest version (${currentVersion}) ✓`)
     }
     return
   }
