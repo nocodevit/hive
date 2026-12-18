@@ -294,6 +294,8 @@ const api = {
       return () => ipcRenderer.removeListener('claude:install:output', handler)
     }
   },
+  /** The Botanic skin's title bar is taller; the traffic lights follow. */
+  setTallBar: (tall: boolean) => ipcRenderer.send('window:tall-bar', tall),
   /** A short message from Hive (e.g. a manual update check), shown in Hive's own dialog. */
   onNotice: (cb: (n: { title: string; message: string }) => void) => {
     const handler = (_e: any, n: { title: string; message: string }) => cb(n)

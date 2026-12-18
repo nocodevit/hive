@@ -111,6 +111,17 @@ test('the ground: greenhouse photo in light, a dark garden at night, behind fros
   expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.hive-sidebar') ? 'app' : 'other', [box.x + 10, box.y + box.height / 2])).toBe('app')
 })
 
+const lights = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getWindowButtonPosition()?.y)
+
+test('the top menu sits midway between the window edge and the cards, traffic lights with it', async () => {
+  const menu = (await page.getByRole('button', { name: 'Butler', exact: true }).last().boundingBox())!
+  const card = await page.evaluate(() => document.querySelector('.hive-card')!.getBoundingClientRect().top)
+  const above = menu.y, below = card - (menu.y + menu.height)
+  expect(Math.abs(above - below)).toBeLessThanOrEqual(1)
+  expect(below).toBeLessThanOrEqual(16)
+  if (process.platform === 'darwin') await expect.poll(lights).toBe(18)
+})
+
 test('dark: the photo button shows the next garden photo on each click, and it is remembered', async () => {
   if (await page.evaluate(() => document.documentElement.dataset.theme) !== 'dark') {
     await page.getByRole('button', { name: /Switch to dark mode/ }).click()
@@ -141,4 +152,5 @@ test('switching away from Botanic takes the garden with it', async () => {
   await section.getByRole('button', { name: /Neon Purple/ }).click()
   await expect(page.getByTestId('botanic-fx')).toHaveCount(0)
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).toBe('none')
+  if (process.platform === 'darwin') await expect.poll(lights).toBe(10)
 })

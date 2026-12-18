@@ -104,6 +104,7 @@ declare global {
         createIntegration: (repoPath: string, batchNum: number, workerBranches: string[]) =>
           Promise<{ ok: boolean; branch?: string; results?: any[]; error?: string }>
       }
+      setTallBar: (tall: boolean) => void
       onNotice: (cb: (n: { title: string; message: string }) => void) => () => void
       butler: {
         state: () => Promise<ButlerState>

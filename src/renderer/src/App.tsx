@@ -1002,7 +1002,7 @@ export default function App() {
       {palette === 'halloween' && <HalloweenFX />}
       {palette === 'botanic' && <BotanicFX />}
       {/* Title bar across the window: traffic lights, where you are, Butler (ui-preview-butler.html). */}
-      <div className="drag-region h-[44px] flex-shrink-0 flex items-center gap-2 pl-[88px] pr-3">
+      <div className="hive-bar drag-region h-[44px] flex-shrink-0 flex items-center gap-2 pl-[88px] pr-3">
         {palette === 'halloween' && (
           <span aria-label="Halloween limited skin" title="Limited skin · until Nov 2 · Settings › Theme palette to switch back"
             className="no-drag flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide text-[#1a0f00] bg-gradient-to-r from-[#ffb020] to-[#ff8a1f]">🎃 HALLOWEEN</span>

@@ -1917,6 +1917,10 @@ function writeAgentDefinition(cwd: string, config: {
   return agentName
 }
 
+ipcMain.on('window:tall-bar', (e, tall) => {
+  if (process.platform === 'darwin') BrowserWindow.fromWebContents(e.sender)?.setWindowButtonPosition({ x: 15, y: tall === true ? 18 : 10 })
+})
+
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
     title: 'Hive',
