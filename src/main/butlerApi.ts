@@ -4,8 +4,8 @@
 // start one. Wiring (HTTP + chat.ts + renderer IPC) lives in index.ts;
 // everything here is side-effect free so it can be unit-tested.
 
-import { existsSync, readdirSync } from 'fs'
-import { join } from 'path'
+import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'fs'
+import { basename, dirname, join } from 'path'
 
 export const BUTLER_ROUTES = ['/agents', '/chat/tail', '/chat/send', '/chat/start', '/chat/stop', '/chat/dismiss', '/feishu/probe', '/feishu/chat-search', '/feishu/try', '/feishu/chats', '/feishu/messages', '/feishu/send', '/feishu/edit', '/feishu/recall', '/feishu/people', '/feishu/doc', '/pending', '/routines/run', '/jira/read', '/todos', '/todos/add', '/todos/status', '/todos/note', '/todos/priority', '/cards', '/cards/show', '/cards/edit', '/cards/close', '/cards/reopen', '/calendar', '/dispatch/assign', '/dispatch/nofit', '/tasks', '/tasks/accept', '/tasks/back', '/remote/peers', '/remote/send', '/update'] as const
 
@@ -165,6 +165,66 @@ export function latestChatLogPath(logDir: string, agentId: string): string | nul
     if (!best || ts > best.ts) best = { ts, name }
   }
   return best ? join(logDir, best.name) : null
+}
+
+/** First line of a chat log: Hive's spawn record. The session it resumed, if any. */
+function resumedSid(log: string): string | null {
+  const fd = openSync(log, 'r')
+  try {
+    const buf = Buffer.alloc(256 * 1024)
+    const head = buf.toString('utf8', 0, readSync(fd, buf, 0, buf.length, 0)).split('\n')[0]
+    const args = JSON.parse(head).args
+    const at = Array.isArray(args) ? args.indexOf('--resume') : -1
+    return at >= 0 && typeof args[at + 1] === 'string' ? args[at + 1] : null
+  } catch { return null } finally { closeSync(fd) }
+}
+
+interface PastLog { key: string; sid: string | null; resumed: string | null; lines: string[]; whole: boolean; at: number }
+
+/**
+ * What an agent's chat shows. Every start writes a new log, and a resumed chat
+ * does not repeat what came before, so its earlier messages are read from the
+ * log of the session it resumed (exact session id), back until `want` items.
+ * A chat started new stays on its own. `at` is when the newest log that holds
+ * a message was last written.
+ */
+export function createChatReader(readTail: (path: string) => string[], tailBytes: number, want = 120) {
+  const past = new Map<string, PastLog>()
+  const load = (log: string): PastLog => {
+    const st = statSync(log)
+    const key = `${st.size}:${st.mtimeMs}`
+    const hit = past.get(log)
+    if (hit?.key === key) return hit
+    const raw = readTail(log)
+    const resumed = resumedSid(log)
+    let sid: string | null = null
+    for (let i = raw.length - 1; i >= 0 && !sid; i--) {
+      try { const v = JSON.parse(raw[i])?.session_id; if (typeof v === 'string' && v) sid = v } catch { /* cut or empty line */ }
+    }
+    const made = { key, sid: sid ?? resumed, resumed, lines: raw.filter(l => parseChatTail([l], 1).length > 0), whole: st.size <= tailBytes, at: st.mtimeMs }
+    past.set(log, made)
+    return made
+  }
+  return (log: string): { lines: string[]; at: number } => {
+    let cur = load(log), lines = cur.lines, at = cur.at
+    const name = /^(.*-)(\d+)\.jsonl$/.exec(basename(log))
+    if (!name || !cur.whole || !cur.resumed || lines.length >= want) return { lines, at }
+    const older = readdirSync(dirname(log))
+      .filter(f => f.startsWith(name[1]) && /^\d+\.jsonl$/.test(f.slice(name[1].length)))
+      .map(f => ({ f, ts: parseInt(f.slice(name[1].length), 10) }))
+      .filter(x => x.ts < Number(name[2]))
+      .sort((a, b) => b.ts - a.ts)
+    for (const { f } of older) {
+      // A cut log has a hole before its tail: nothing older may be joined to it.
+      if (lines.length >= want || !cur.whole || !cur.resumed) break
+      const prev = load(join(dirname(log), f))
+      if (prev.sid !== cur.resumed) continue
+      if (!lines.length) at = prev.at
+      lines = [...prev.lines, ...lines]
+      cur = prev
+    }
+    return { lines, at }
+  }
 }
 
 export type StartMode = 'resume' | 'new'

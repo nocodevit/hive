@@ -193,11 +193,14 @@
     status.setAttribute('role', 'status')
     pill.append(live, macName, host, mode, status)
     const hiveChip = el('span', 'hivever'), ver = el('span', 'ver'), upd = el('button', 'upd'), updLabel = el('span', '', 'Update')
-    hiveChip.hidden = true
     upd.type = 'button'; upd.hidden = true
     upd.append(icon('up'), updLabel)
     upd.onclick = () => void update()
-    hiveChip.append(ver, upd)
+    // Added to the Dock or a home screen, the page has no browser bar to refresh it with.
+    const reload = el('button', 'upd reload'); reload.type = 'button'; reload.title = 'Refresh this page'; reload.setAttribute('aria-label', 'Refresh this page')
+    reload.append(icon('reload'))
+    reload.onclick = () => { reload.classList.add('busy'); location.reload() }
+    hiveChip.append(ver, upd, reload)
     const hostLine = el('code', 'hostline', location.host)
     mac.append(pill, hiveChip, liteSwitch(), hostLine)
     const big = el('h1', 'big', 'Hive')
@@ -534,7 +537,6 @@
   function paintHive() {
     if (!ui || !hive) return
     const next = hive.update
-    ui.hiveChip.hidden = false
     ui.hiveChip.classList.toggle('new', !!next && !updating)
     ui.ver.textContent = 'v' + hive.version
     ui.ver.title = 'Hive v' + hive.version + ' on ' + (machine || 'this Mac')

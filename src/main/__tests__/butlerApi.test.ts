@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import {
-  isButlerRoute, checkButlerAuth, listAgents, resolveAgent, parseChatTail, latestChatLogPath, parseStartMode, buildPending, lastTurn
+  isButlerRoute, checkButlerAuth, listAgents, resolveAgent, parseChatTail, latestChatLogPath, createChatReader, parseStartMode, buildPending, lastTurn
 } from '../butlerApi'
 
 const DATA = {
@@ -222,5 +222,48 @@ describe('lastTurn', () => {
   })
   it('is empty for an empty log', () => {
     expect(lastTurn([])).toEqual({ task: '', reply: '' })
+  })
+})
+
+describe('createChatReader', () => {
+  let dir: string
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'hive-chat-')) })
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
+  const said = (text: string, sid: string) => ({ type: 'assistant', session_id: sid, message: { content: [{ type: 'text', text }] } })
+  const log = (ts: number, resume: string | null, events: object[], agent = 'a1') => {
+    const p = join(dir, `chat-${agent}-${ts}.jsonl`)
+    writeFileSync(p, [{ _meta: 'spawn', args: resume ? ['--print', '--resume', resume] : ['--print'] }, ...events].map(e => JSON.stringify(e)).join('\n') + '\n')
+    return p
+  }
+  const title = (sid: string) => ({ type: 'system', subtype: 'session_title_changed', session_id: sid })
+  const read = (p: string, want?: number, bytes = 1e6) => parseChatTail(createChatReader(f => readFileSync(f, 'utf8').split('\n'), bytes, want)(p).lines, 120).map(i => i.text)
+
+  it('a resumed chat with nothing said yet shows the session it resumed, across empty restarts', () => {
+    log(100, null, [said('old work', 's1')])
+    log(200, 's1', [title('s1')])
+    log(250, 's1', [])
+    expect(read(log(300, 's1', [title('s1')]))).toEqual(['old work'])
+  })
+  it('earlier messages come first, then the new ones', () => {
+    log(100, null, [said('one', 's1')])
+    log(200, 's1', [said('two', 's1')])
+    expect(read(log(300, 's1', [said('three', 's1')]))).toEqual(['one', 'two', 'three'])
+  })
+  it('a chat started new stays empty', () => {
+    log(100, null, [said('old work', 's1')])
+    expect(read(log(300, null, [title('s2')]))).toEqual([])
+  })
+  it('only the resumed session and only this agent', () => {
+    log(100, null, [said('mine', 's1')])
+    log(150, null, [said('another session', 's2')])
+    log(160, null, [said('another agent', 's1')], 'a1-2')
+    expect(read(log(300, 's1', []))).toEqual(['mine'])
+  })
+  it('stops once there is enough, and never joins across a cut log', () => {
+    log(100, null, [said('one', 's1')])
+    log(200, 's1', [said('two', 's1')])
+    const now = log(300, 's1', [said('three', 's1')])
+    expect(read(now, 2)).toEqual(['two', 'three'])
+    expect(read(now, 120, 10)).toEqual(['three'])
   })
 })

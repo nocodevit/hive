@@ -369,7 +369,6 @@ body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
 }
 .hivever { flex:none; margin-left:auto; display:inline-flex; align-items:center; height:32px; padding:0 3px 0 0; border-radius:999px; background:var(--card); box-shadow:inset 0 0 0 1px var(--line), var(--shadow) }
 .hivever .ver { padding:0 10px 0 12px; font:500 12px var(--mono); color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap }
-.hivever:has(.upd[hidden]) .ver { padding-right:12px }
 .upd { position:relative; display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 10px 0 8px; border-radius:999px; background:var(--tert); color:var(--ink2); font:600 12px var(--body); white-space:nowrap; box-shadow:inset 0 0 0 1px var(--line); transition:background 150ms, color 150ms, transform 150ms cubic-bezier(.2,.8,.2,1) }
 .upd::after { content:''; position:absolute; inset:-9px -4px }
 .upd .ic { width:14px; height:14px; stroke-width:2.4 }
@@ -380,6 +379,11 @@ body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
 .hivever.new .upd:hover { background:color-mix(in srgb, var(--accent-deep) 85%, #fff) }
 .hivever.new .ver { color:var(--ink2) }
 .upd.busy .ic { animation:upd-rise 1s cubic-bezier(.4,0,.2,1) infinite }
+.upd.reload { width:26px; padding:0; justify-content:center; margin-left:3px; background:none; box-shadow:none; color:var(--ink2) }
+.upd.reload:hover { background:var(--hover) } .upd.reload::after { inset:-9px -6px -9px -1px }
+.hivever.new .upd.reload { background:none; box-shadow:none; color:var(--ink2) } .hivever .ver:empty { display:none } .hivever:has(.ver:empty) { padding-left:0 }
+.upd.reload.busy .ic { animation:upd-spin 700ms linear infinite }
+@keyframes upd-spin { to { transform:rotate(360deg) } }
 @keyframes upd-rise { 0% { transform:translateY(3px); opacity:0 } 40% { opacity:1 } 100% { transform:translateY(-3px); opacity:0 } }
 @media (prefers-reduced-motion: reduce) { .upd { transition:none } .upd.busy .ic { animation:none; opacity:.6 } }
 .hivever + .lite { margin-left:0 }

@@ -212,7 +212,7 @@ import { DELIVERABLE_RULE } from '../shared/deliverable'
 import { registerButlerWakeIpc } from './butlerWakeIpc'
 import { createButler, BUTLER_SESSION_NAME, bridgeSessionId, butlerDir, claudeTrustsFolder, installButlerFiles, phoneDir, recordClaudeTrust } from './butler'
 import { claudeBin } from './claude-env'
-import { isButlerRoute, checkButlerAuth, listAgents, resolveAgent, parseChatTail, latestChatLogPath, lastTurn, type LastTurn, parseStartMode, buildPending } from './butlerApi'
+import { isButlerRoute, checkButlerAuth, listAgents, resolveAgent, parseChatTail, latestChatLogPath, createChatReader, lastTurn, type LastTurn, parseStartMode, buildPending } from './butlerApi'
 import { setupNotifications } from './notifyIpc'
 import { createAgentWatch, agentWaitEvent } from './notifier'
 import { agentIdFromChatId } from './chatActivity'
@@ -840,7 +840,7 @@ registerButlerFeishuAgentIpc({
   agents: () => butlerRows(),
   tail: agentId => {
     const log = getChatSessionInfo(`chat-${agentId}`)?.logPath || latestChatLogPath(join(DATA_DIR, 'chat-logs'), agentId)
-    return log && existsSync(log) ? parseChatTail(readLogTailLines(log), 10) : []
+    return log && existsSync(log) ? parseChatTail(readChat(log).lines, 10) : []
   },
   broadcast: (ch, v) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send(ch, v) }
 })
@@ -895,7 +895,7 @@ ipcMain.handle('butler:pinned', () => butler.pinned)
 ipcMain.handle('butler:setPinned', (_e, v: unknown) => { butler.setPinned(v === true); return butler.pinned })
 ipcMain.handle('butler:agents', () => butlerRows())
 // Butler → Sessions: each agent's last task and last reply, re-read only when its log changes.
-const lastTurnCache = new Map<string, { key: string; turn: LastTurn }>()
+const lastTurnCache = new Map<string, { key: string; turn: LastTurn; at: number }>()
 function lastTurns() {
   const out: Record<string, LastTurn & { at: number; rev: string }> = {}
   for (const r of butlerRows()) {
@@ -905,8 +905,8 @@ function lastTurns() {
       const st = statSync(log)
       const key = `${log}:${st.mtimeMs}:${st.size}`
       let hit = lastTurnCache.get(r.agentId)
-      if (hit?.key !== key) { hit = { key, turn: lastTurn(readLogTailLines(log)) }; lastTurnCache.set(r.agentId, hit) }
-      if (hit.turn.task || hit.turn.reply) out[r.agentId] = { ...hit.turn, at: st.mtimeMs, rev: chatRev(log, st) }
+      if (hit?.key !== key) { const c = readChat(log); hit = { key, turn: lastTurn(c.lines), at: c.at }; lastTurnCache.set(r.agentId, hit) }
+      if (hit.turn.task || hit.turn.reply) out[r.agentId] = { ...hit.turn, at: hit.at, rev: chatRev(log, st) }
     } catch { /* log gone or unreadable */ }
   }
   return out
@@ -931,7 +931,7 @@ function remoteButlerRow() {
       updatedAt = st.mtimeMs
       const key = `${log}:${st.size}:${st.mtimeMs}`
       let hit = lastTurnCache.get('butler')
-      if (hit?.key !== key) { hit = { key, turn: lastTurn(readLogTailLines(log)) }; lastTurnCache.set('butler', hit) }
+      if (hit?.key !== key) { const c = readChat(log); hit = { key, turn: lastTurn(c.lines), at: c.at }; lastTurnCache.set('butler', hit) }
       rev = chatRev(log, st)
       task = (hit.turn.task ?? '').slice(0, 300); reply = (hit.turn.reply ?? '').slice(0, 300)
     }
@@ -1092,7 +1092,7 @@ const remoteView = createRemoteView({
       const log = getChatSessionInfo(`chat-${agentId}`)?.logPath || latestChatLogPath(join(DATA_DIR, 'chat-logs'), agentId)
       if (!log || !existsSync(log)) return { agent: row.agent, version: 'none', items: [] }
       const st = statSync(log)
-      const items = parseChatTail(readLogTailLines(log), 120, 20000)
+      const items = parseChatTail(readChat(log).lines, 120, 20000)
       return { agent: row.agent, version: chatRev(log, st), items: lite ? liteItems(items) : items }
     }
   }
@@ -1111,7 +1111,7 @@ function agentsWithLastTask() {
   return butlerRows().map(r => {
     const log = getChatSessionInfo(`chat-${r.agentId}`)?.logPath || latestChatLogPath(join(DATA_DIR, 'chat-logs'), r.agentId)
     let lastTask = ''
-    try { if (log && existsSync(log)) lastTask = lastUserText(readLogTailLines(log), 200) } catch { /* unreadable */ }
+    try { if (log && existsSync(log)) lastTask = lastUserText(readChat(log).lines, 200) } catch { /* unreadable */ }
     return { ...r, lastTask }
   })
 }
@@ -1157,7 +1157,7 @@ async function unclosedDetail(rec: { agentId: string; cwd: string; since: number
   let lastTask = ''
   try {
     const log = latestChatLogPath(join(DATA_DIR, 'chat-logs'), rec.agentId)
-    if (log) lastTask = lastUserText(readLogTailLines(log))
+    if (log) lastTask = lastUserText(readChat(log).lines)
   } catch { /* log unreadable: show the row without a task */ }
   let prev: Awaited<ReturnType<typeof getPrevSessionInfo>> | null = null
   try { prev = rec.cwd ? await prevSessionInfo(rec.cwd, `chat-${rec.agentId}`) : null } catch { /* no session on disk */ }
@@ -1212,6 +1212,11 @@ function butlerRows() {
 // Reads only the last 2MB from disk (not the whole 100MB+ log), dropping the cut first line.
 function readLogTailLines(path: string): string[] {
   return tailLines(path, BUTLER_TAIL_BYTES)
+}
+/** An agent's chat, with what came before when it was resumed. */
+let chatReader: ReturnType<typeof createChatReader> | undefined
+function readChat(log: string): { lines: string[]; at: number } {
+  return (chatReader ??= createChatReader(readLogTailLines, BUTLER_TAIL_BYTES))(log)
 }
 
 function readJsonBody(req: IncomingMessage): Promise<any> {
@@ -1448,7 +1453,7 @@ async function handleButlerRequest(req: IncomingMessage, res: ServerResponse) {
       const n = Math.min(50, Math.max(1, parseInt(url.searchParams.get('n') || '10', 10) || 10))
       const logPath = getChatSessionInfo(`chat-${found.row.agentId}`)?.logPath
         || latestChatLogPath(join(DATA_DIR, 'chat-logs'), found.row.agentId)
-      const items = logPath && existsSync(logPath) ? parseChatTail(readLogTailLines(logPath), n) : []
+      const items = logPath && existsSync(logPath) ? parseChatTail(readChat(logPath).lines, n) : []
       return reply(200, { ok: true, agent: found.row, items })
     }
 

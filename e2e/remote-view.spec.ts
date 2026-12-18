@@ -20,6 +20,10 @@ test.beforeAll(async () => {
     agents: [{ id: 'a1', name: 'Alice', projectId: 'p1', role: 'Dev', note: 'Login owner' }, { id: 'a2', name: 'Cody', projectId: 'p1', role: 'QA' }]
   }))
   writeFileSync(log(), [user('Fix the login bug'), bot('Done. <img src=x onerror="window.pwned=1"> Run `npm test`.')].join('\n') + '\n')
+  // Cody: worked, then Hive restarted and resumed the chat; its new log holds no message yet.
+  const spawned = (...args: string[]) => JSON.stringify({ _meta: 'spawn', args })
+  writeFileSync(join(dataDir, 'chat-logs', 'chat-a2-1700000000000.jsonl'), [spawned('--print'), user('Check the release'), JSON.stringify({ ...JSON.parse(bot('Release looks good.')), session_id: 's9' })].join('\n') + '\n')
+  writeFileSync(join(dataDir, 'chat-logs', 'chat-a2-1700000900000.jsonl'), [spawned('--print', '--resume', 's9'), JSON.stringify({ type: 'system', subtype: 'session_title_changed', session_id: 's9' })].join('\n') + '\n')
   execSync('npx electron-vite build', { cwd: ROOT, stdio: 'pipe', timeout: 60000 })
   app = await electron.launch({
     args: [join(ROOT, 'out', 'main', 'index.js')],
@@ -76,6 +80,24 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await expect(alice).toContainText('Done.')
   await expect(phone.getByRole('button', { name: /Cody/ })).toBeVisible()
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'list.png') })
+
+  // A resumed chat with nothing new still shows its last task, here and after a refresh.
+  const cody = phone.getByRole('button', { name: /Cody/ })
+  await expect(cody).toContainText('Check the release')
+  await cody.click()
+  const last = phone.getByRole('main').getByText('Release looks good.')
+  await expect(last).toBeVisible()
+  await phone.getByRole('button', { name: 'Back to agents' }).click()
+  await tabs.getByRole('link', { name: /Home/ }).click()
+  await phone.evaluate(() => { (window as any).oldPage = true })
+  await phone.getByRole('banner').getByRole('button', { name: 'Refresh this page' }).click()
+  await expect.poll(() => phone.evaluate(() => (window as any).oldPage).catch(() => true)).toBeUndefined()
+  await expect(phone.getByRole('banner')).toContainText('Controlling')
+  await phone.getByRole('main').getByRole('link', { name: /^Cody/ }).click()
+  await expect(last).toBeVisible()
+  await phone.getByRole('button', { name: 'Back to agents' }).click()
+  await tabs.getByRole('link', { name: /Home/ }).click()
+  await phone.getByRole('link', { name: 'Search', exact: true }).click()
 
   await alice.click()
   await expect(phone.getByRole('main').getByText('Fix the login bug')).toBeVisible()
