@@ -29,9 +29,7 @@
  */
 import { useState } from 'react'
 import Modal from './Modal'
-import { PLAN_REMINDERS, DEFAULT_REMINDER_KEYS, appendPlanReminders, TEST_METHODS, DEFAULT_TEST_METHOD, resolveTestRule } from './handoffReminders'
-
-export type RopeKey = 'quick' | 'normal' | 'marathon'
+import { GOAL_PRESETS, ROPE_PRESETS, PLAN_REMINDERS, DEFAULT_REMINDER_KEYS, TEST_METHODS, DEFAULT_TEST_METHOD, buildHandoffGoals, type RopeKey } from '../../../shared/handoff-goals'
 
 export interface HandoffModalProps {
   open: boolean
@@ -40,36 +38,6 @@ export interface HandoffModalProps {
   onCancel: () => void
   onStarted: (runId: string) => void
 }
-
-interface GoalPreset {
-  key: string
-  label: string
-  needsSpecify: boolean
-  render: (specify: string) => string
-}
-
-export const GOAL_PRESETS: GoalPreset[] = [
-  // v2.2.3: prompts strengthened to force per-item explicit reporting.
-  // Without this, /goal's Haiku evaluator (which only reads what claude
-  // SAYS in the transcript, can't independently verify) may keep judging
-  // "not verified" even when claude silently did the work — burning
-  // turns on redundant checks until the turn cap trips.
-  { key: 'plan', label: 'Execute the plan I approved above (Plan Mode)', needsSpecify: false,
-    render: () => 'work through the plan you presented via ExitPlanMode above, item by item. After finishing each item, briefly state which item you completed and how you verified it (test output, file paths, commit sha). Only consider done when every item is both implemented AND verified' },
-  { key: 'feature', label: 'Feature done', needsSpecify: true,
-    render: s => `implement this feature and verify it works: ${s}. After each substantive change, briefly state what changed and how you verified it (test output, screenshot, file diff). Only consider done when the feature is both implemented AND verified` },
-  { key: 'tests', label: 'Tests pass (npm test / vitest / etc.)', needsSpecify: false,
-    render: () => 'the project test command (npm test / vitest run / pytest — whichever this project uses) exits 0 with zero failures. Run the command and quote its actual exit code and pass/fail summary in the conversation so completion can be verified from the transcript' },
-  { key: 'lint', label: 'Lint clean', needsSpecify: false,
-    render: () => 'the project lint command exits 0 with zero errors. Run the command and quote its actual output so completion can be verified from the transcript' }
-]
-
-interface RopePresetUI { key: RopeKey; label: string; hint: string; turns: number; cost: number; wallH: number }
-export const ROPE_PRESETS: RopePresetUI[] = [
-  { key: 'quick',    label: 'Quick',    hint: '~15m · ~$1',  turns: 15,  cost: 1,  wallH: 0.25 },
-  { key: 'normal',   label: 'Normal',   hint: '~2h · ~$5',   turns: 60,  cost: 5,  wallH: 2 },
-  { key: 'marathon', label: 'Marathon', hint: '~8h · ~$20',  turns: 200, cost: 20, wallH: 8 }
-]
 
 // ---------------------------------------------------------------------------
 // Style tokens for this modal, per docs/design.md.
@@ -151,28 +119,10 @@ export default function HandoffModal({ open, chatId, agentName, onCancel, onStar
     setEnableWall(true);  setMaxWallH(p.wallH)
   }
 
-  const buildGoals = (): string[] => {
-    const out: string[] = []
-    for (const preset of GOAL_PRESETS) {
-      if (!checkedPresets.has(preset.key)) continue
-      if (preset.needsSpecify) {
-        const s = (presetSpecify[preset.key] || '').trim()
-        if (!s) continue
-        out.push(preset.render(s))
-      } else if (preset.key === 'plan') {
-        // Ride the checked standing reminders — plus this run's custom rule —
-        // along inside the single plan goal.
-        out.push(appendPlanReminders(preset.render(''), checkedReminders, customReminder, resolveTestRule(testMethod, testCustom)))
-      } else {
-        out.push(preset.render(''))
-      }
-    }
-    const free = freeText.trim()
-    if (free) out.push(free)
-    return out
-  }
-
-  const goals = buildGoals()
+  const goals = buildHandoffGoals({
+    presets: [...checkedPresets], specify: presetSpecify, reminders: [...checkedReminders],
+    customRule: customReminder, test: testMethod, testCustom, free: freeText
+  })
   const canGo = goals.length > 0 && !starting
 
   const handleGo = async () => {

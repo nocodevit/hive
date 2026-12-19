@@ -10,6 +10,13 @@ import { shouldAutoAllow } from '../session-permissions'
 describe('shouldAutoAllow', () => {
   const allowlist = new Set<string>(['mcp__gateway__jira_update_issue'])
 
+  it('a running handoff allows any tool, but never answers a question', () => {
+    const ask = (tool_name: string) => ({ type: 'control_request', request_id: 'r', request: { subtype: 'can_use_tool', tool_name, input: {} } })
+    expect(shouldAutoAllow(ask('Bash'), allowlist, true).autoAllow).toBe(true)
+    expect(shouldAutoAllow(ask('Bash'), allowlist).autoAllow).toBe(false)
+    expect(shouldAutoAllow(ask('AskUserQuestion'), allowlist, true).autoAllow).toBe(false)
+  })
+
   describe('positive path — auto-allow', () => {
     it('allows a can_use_tool for a tool in the allowlist and returns the exact fields respondPermission needs', () => {
       const ev = {

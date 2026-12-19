@@ -172,6 +172,25 @@ export function composeSlashGoalCommand(goals: string[], breakers: HandoffBreake
   return `/goal ${composeGoalCondition(goals, breakers)}`
 }
 
+/**
+ * How the goal stands, from the lines of Claude's own session file: it records
+ * `goal_status` there (the stream never says a goal was met). Only records of
+ * exactly this condition, written since the run began. null = still going.
+ * A met record with `sentinel` is a cleared goal, not a reached one.
+ */
+export function goalOutcome(lines: string[], condition: string, since: number): { met: boolean; reason: string } | null {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].includes('"goal_status"')) continue
+    let ev: any
+    try { ev = JSON.parse(lines[i]) } catch { continue }
+    const a = ev?.attachment
+    if (a?.type !== 'goal_status' || a.condition !== condition || !(Date.parse(ev.timestamp) >= since)) continue
+    if (a.met !== true) return null
+    return a.sentinel === true ? { met: false, reason: 'goal cleared' } : { met: true, reason: typeof a.reason === 'string' ? a.reason : '' }
+  }
+  return null
+}
+
 // --------- Event parsing --------- //
 
 /** Safe JSON parse of one stream-json line. Returns null for blanks or garbage. */

@@ -68,6 +68,8 @@ describe('http', () => {
   const approve = vi.fn(async (_id: string, _ok: boolean, _draft?: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
   const reopen = vi.fn((_id: string): { ok: boolean; error?: string } => ({ ok: true }))
   const compact = vi.fn((_id: string): { ok: boolean; error?: string } => ({ ok: true }))
+  const handoff = vi.fn(async (_id: string, _p: unknown, _r: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
+  const stopHandoff = vi.fn((_id: string): { ok: boolean; error?: string } => ({ ok: true }))
   const setNote = vi.fn(async (_id: string, _n: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true }))
   const update = vi.fn(async (): Promise<{ ok: boolean; error?: string; state?: 'latest' | 'installing'; version?: string }> => ({ ok: true, state: 'latest', version: '2.46.2' }))
   const closed = [{ id: 'c1', kind: 'email.reply', title: 'Old reply', subtitle: 'email', status: 'rejected' as const, at: 5, by: 'owner' as const }]
@@ -75,7 +77,7 @@ describe('http', () => {
     replies = false; todo.mockClear(); send.mockClear(); permit.mockClear(); approve.mockClear(); reopen.mockClear(); compact.mockClear(); update.mockClear(); setNote.mockClear(); discuss.mockClear(); answerCard.mockClear(); cardTodo.mockClear(); p = pairing()
     const h = createViewHandler({
       hosts: () => [`127.0.0.1:${port}`], replies: () => replies, pairing: p, files: { '/': { type: 'text/html', body: 'page' } },
-      source: { agents: () => [], approvals: () => [], closed: () => closed, reopen, compact, update, setNote, hive: () => ({ version: '2.47.0', update: '2.48.0' }), send, answer, permit, approve, discuss, answerCard, cardTodo, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: (id, lite) => (id === 'a1' ? { agent: 'Bob', version: lite ? 'v1-lite' : 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
+      source: { agents: () => [], approvals: () => [], closed: () => closed, reopen, compact, handoff, stopHandoff, update, setNote, hive: () => ({ version: '2.47.0', update: '2.48.0' }), send, answer, permit, approve, discuss, answerCard, cardTodo, todos: () => [{ id: 't1', title: 'Renew', status: 'open', priority: 2, createdAt: 1 }], addTodo: todo, setTodo: todo, chat: (id, lite) => (id === 'a1' ? { agent: 'Bob', version: lite ? 'v1-lite' : 'v1', items: [{ role: 'user', text: 'hi' }] } : null) }
     })
     server = createServer((q, s) => void h(q, s))
     await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()))
@@ -96,6 +98,23 @@ describe('http', () => {
     expect((await call('/')).text).toBe('page')
     expect((await call('/api/agents')).status).toBe(401)
     expect((await call('/api/chat?agentId=a1')).status).toBe(401)
+  })
+  it('a handoff: paired and allowed only, a well-formed form, start and stop', async () => {
+    const origin = `http://127.0.0.1:${port}`
+    const picks = { presets: ['plan'], reminders: ['code-quality'], specify: { feature: '' }, customRule: '', test: 'local', testCustom: '', free: '' }
+    const start = { op: 'start', agentId: 'a1', rope: 'normal', picks }
+    const post = (body: unknown, cookie = '') => call('/api/handoff', { method: 'POST', headers: { origin, cookie }, body: JSON.stringify(body) })
+    expect((await post(start)).status).toBe(401)
+    const cookie = String((await pair()).headers['set-cookie']).split(';')[0]
+    expect((await post(start, cookie)).status).toBe(403)
+    replies = true
+    expect((await post(start, cookie)).status).toBe(200)
+    expect(handoff).toHaveBeenCalledWith('a1', picks, 'normal')
+    for (const bad of [{ ...start, picks: undefined }, { ...start, rope: 1 }, { ...start, agentId: 1 }, { ...start, picks: { ...picks, presets: 'plan' } }, { ...start, picks: { ...picks, free: 'x'.repeat(4001) } }, {}]) expect((await post(bad, cookie)).status).toBe(400)
+    expect(handoff).toHaveBeenCalledTimes(1)
+    expect((await post({ op: 'stop', agentId: 'a1' }, cookie)).status).toBe(200)
+    stopHandoff.mockReturnValueOnce({ ok: false, error: 'handoff_over' })
+    expect((await post({ op: 'stop', agentId: 'a1' }, cookie)).status).toBe(409)
   })
   it('sends only when paired, allowed and from this page; a repeat goes in once', async () => {
     const origin = `http://127.0.0.1:${port}`

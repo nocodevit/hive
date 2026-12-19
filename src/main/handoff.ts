@@ -21,17 +21,21 @@
  */
 import type { BrowserWindow } from 'electron'
 import { execFile, spawn } from 'node:child_process'
-import { chatEventBus, sendUserMessage, interruptSession, compactSession, stopChat } from './chat'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { chatEventBus, sendUserMessage, interruptSession, compactSession, stopChat, setHandoffChat } from './chat'
 import {
   applyEvent,
   beginPause,
   checkCircuitBreakers,
+  composeGoalCondition,
   composeSlashGoalCommand,
   detectAskUserQuestion,
   endPause,
   extractAskUserQuestion,
   extractInputTokens,
   foldStats,
+  goalOutcome,
   initialState,
   liveElapsedMs,
   shouldTriggerAutoCompact,
@@ -40,6 +44,8 @@ import {
   type HandoffState
 } from './handoff-supervisor'
 import { resolveContextSizeTokens } from '../shared/context-size'
+import { tailLines } from './fileSlices'
+import { locateSessionBucket } from './session-locator'
 
 interface RunningHandoff {
   config: HandoffConfig
@@ -52,9 +58,12 @@ interface RunningHandoff {
   lastInputTokens: number         // v2.5.0: for auto-compact context-% detection
   contextSizeTokens: number       // v2.5.0: resolved from initial system:init event
   autoCompacting: boolean         // v2.5.0: guard against re-entering compact while one is in flight
+  session?: { sid: string; file?: string }  // Claude's session file, where it records the goal
 }
 
 const running = new Map<string, RunningHandoff>()
+/** The last ended run per agent, for Remote View (the window gets handoff:done). */
+const ended = new Map<string, HandoffState>()
 
 export interface StartHandoffInput {
   chatId: string
@@ -101,8 +110,9 @@ export function startHandoff(input: StartHandoffInput, win: BrowserWindow): Star
   // Send the /goal command. If chat has no live claude subprocess this
   // returns an error and we abort without registering the handoff.
   const cmd = composeSlashGoalCommand(config.goals, config.breakers)
+  setHandoffChat(config.chatId, true)
   const sendRes = sendUserMessage(config.chatId, cmd)
-  if (!sendRes.ok) return { ok: false, error: `chat inject failed: ${sendRes.error}` }
+  if (!sendRes.ok) { setHandoffChat(config.chatId, false); return { ok: false, error: `chat inject failed: ${sendRes.error}` } }
 
   const state = initialState(config, Date.now())
 
@@ -121,8 +131,11 @@ export function startHandoff(input: StartHandoffInput, win: BrowserWindow): Star
     }
     // When chat's auto-continue fires again after reset, the first new
     // event that ISN'T rate_limit_event closes our pause window.
+    // A question's own permission request follows it at once: still waiting.
+    if (state.askedQuestion && event.type === 'control_request') return
     if (state.status === 'paused' && event.type !== 'rate_limit_event') {
       Object.assign(state, endPause(state, now))
+      state.askedQuestion = undefined
       emitProgress(win, state)
     }
 
@@ -170,6 +183,7 @@ export function startHandoff(input: StartHandoffInput, win: BrowserWindow): Star
     }
     const inputTok = extractInputTokens(event)
     if (inputTok !== null && h) h.lastInputTokens = inputTok
+    if (h && typeof event.session_id === 'string' && event.session_id !== h.session?.sid) h.session = { sid: event.session_id }
 
     const beforeTurn = state.turnCount
     const beforeCost = state.totalCostUsd
@@ -180,6 +194,11 @@ export function startHandoff(input: StartHandoffInput, win: BrowserWindow): Star
     // updates on the final /goal result event (assistants advance
     // turns, results advance cost — before this fix cost updates
     // were silent because turn didn't advance).
+    if (event.type === 'result') {
+      if (settleGoal(runId)) return
+      // Claude may write the goal's record just after the turn's result.
+      setTimeout(() => settleGoal(runId), 1500)
+    }
     const turnAdvanced = state.turnCount > beforeTurn
     const costAdvanced = state.totalCostUsd > beforeCost
     if (!turnAdvanced && !costAdvanced) return
@@ -213,7 +232,7 @@ export function startHandoff(input: StartHandoffInput, win: BrowserWindow): Star
   // claude stuck in a long tool call). Also runs the gate script when
   // configured (exit 1 = stop, matching user's "如果 1 就退出" intent).
   const wallTimer = setInterval(() => {
-    if (state.status !== 'running') return
+    if (state.status !== 'running' || settleGoal(runId)) return
     const cb = checkCircuitBreakers(state, config, Date.now(), false)
     if (cb.trip) {
       state.status = 'stopped'
@@ -242,6 +261,7 @@ export function startHandoff(input: StartHandoffInput, win: BrowserWindow): Star
     emitProgress(win, state)
   }, 30_000)
 
+  ended.delete(agentId)
   running.set(runId, {
     config, state, wallTimer, unsubscribe, win,
     lastBashCmd: null,
@@ -251,6 +271,22 @@ export function startHandoff(input: StartHandoffInput, win: BrowserWindow): Star
   })
   emitProgress(win, state) // paint banner immediately
   return { ok: true, runId }
+}
+
+/** Ends the run when Claude recorded the goal as met (or cleared). True when it ended. */
+function settleGoal(runId: string): boolean {
+  const h = running.get(runId)
+  if (!h?.session || h.autoCompacting) return false
+  try {
+    h.session.file ??= locateSessionBucket(join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects'), h.session.sid)?.file
+    if (!h.session.file) return false
+    const out = goalOutcome(tailLines(h.session.file, 512 * 1024), composeGoalCondition(h.config.goals, h.config.breakers), h.state.startedAt)
+    if (!out) return false
+    h.state.status = out.met ? 'done' : 'stopped'
+    h.state.stopReason = out.reason || undefined
+  } catch { return false /* unreadable: the limits still end the run */ }
+  finalize(runId, h.win)
+  return true
 }
 
 /**
@@ -392,6 +428,8 @@ function finalize(runId: string, win: BrowserWindow) {
   h.unsubscribe()
   h.state.elapsedMs = liveElapsedMs(h.state, Date.now())
   running.delete(runId)
+  setHandoffChat(h.config.chatId, false)
+  ended.set(h.config.agentId, { ...h.state })
   emitDone(win, h.state)
 }
 
@@ -399,6 +437,11 @@ function finalize(runId: string, win: BrowserWindow) {
 export function listRunningHandoffs(): HandoffState[] {
   const now = Date.now()
   return Array.from(running.values()).map(h => ({ ...h.state, elapsedMs: liveElapsedMs(h.state, now) }))
+}
+
+/** An agent's run, or its last one since Hive started. */
+export function handoffOf(agentId: string): HandoffState | undefined {
+  return listRunningHandoffs().find(h => h.agentId === agentId) ?? ended.get(agentId)
 }
 
 /** Agent IDs with an active handoff — powers the 🥴 overlay set. */

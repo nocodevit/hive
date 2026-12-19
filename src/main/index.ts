@@ -3,14 +3,15 @@ import { journalDir, localDate, readJournalDay } from './butlerJournal'
 import { join } from 'path'
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, readdirSync, symlinkSync, unlinkSync, statSync, lstatSync, fstatSync } from 'fs'
 import { createRemoteView } from './remoteView'
-import { NOTE_MAX, chatRev, liteItems } from './remoteView/server'
+import { NOTE_MAX, chatRev, liteItems, viewHandoff } from './remoteView/server'
 import { selectCompactBtnTier } from '../shared/context-size'
 import { buildAnswers, createQuestionWatch } from './remoteView/questions'
 import { createServer } from 'http'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import * as pty from 'node-pty'
 import { releasePty, spawnPty, livePtyHandles } from './ptyRegistry'
-import { startHandoff, stopHandoff, resumeHandoff, listRunningHandoffs, getActiveHandoffAgentIds, getActiveHandoffChatIds } from './handoff'
+import { startHandoff, stopHandoff, resumeHandoff, listRunningHandoffs, handoffOf, getActiveHandoffAgentIds, getActiveHandoffChatIds } from './handoff'
+import { buildHandoffGoals, ROPE_PRESETS } from '../shared/handoff-goals'
 import { checkForUpdates, autoCheckIfDue, knownUpdate } from './updater'
 import type { HandoffBreakers } from './handoff-supervisor'
 import { countOpenPtmxFds, buildHealthReport, formatHealthReport, PtmxDeps } from './ptyHealth'
@@ -985,7 +986,7 @@ const remoteView = createRemoteView({
         return {
           agentId: r.agentId, agent: r.agent, project: r.project, role: r.role, note: r.note.slice(0, NOTE_MAX), updatedAt: r.updatedAt, rev: turns[r.agentId]?.rev,
           state: !r.chatLive ? 'off' as const : w || q || perms.length ? 'needs' as const : r.activity === 'working' ? 'working' as const : 'idle' as const,
-          permissions: perms, ...ctxOf(r.chatLive ? getChatContextPct(`chat-${r.agentId}`) : undefined), compacting: remoteCompacting.has(r.agentId) || undefined, question: q && { requestId: q.requestId, questions: q.questions }, task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' && !q && !perms.length ? w.text.slice(0, 300) : ''
+          permissions: perms, ...ctxOf(r.chatLive ? getChatContextPct(`chat-${r.agentId}`) : undefined), compacting: remoteCompacting.has(r.agentId) || undefined, handoff: viewHandoff(handoffOf(r.agentId)), question: q && { requestId: q.requestId, questions: q.questions }, task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' && !q && !perms.length ? w.text.slice(0, 300) : ''
         }
       })]
     },
@@ -1085,6 +1086,21 @@ const remoteView = createRemoteView({
       void compactSession(`chat-${agentId}`).catch(() => {}).finally(() => remoteCompacting.delete(agentId))
       return { ok: true }
     },
+    handoff: async (agentId, picks, rope) => {
+      if (!butlerRows().some(r => r.agentId === agentId)) return { ok: false, error: 'no_such_agent' }
+      const goals = buildHandoffGoals(picks), limit = ROPE_PRESETS.find(p => p.key === rope)
+      if (!goals.length || !limit) return { ok: false, error: 'no_goal' }
+      const chatId = `chat-${agentId}`
+      if (getActiveHandoffChatIds().includes(chatId)) return { ok: false, error: 'handoff_active' }
+      const win = BrowserWindow.getAllWindows()[0]
+      if (!win || !await wakeAgent(agentId)) return { ok: false, error: 'no_session' }
+      const breakers = { maxTurns: limit.turns, maxCostUsd: limit.cost, maxWallTimeMs: limit.wallH * 3_600_000, stopOnAskUserQuestion: true }
+      return startHandoff({ chatId, goals, breakers }, win).ok ? { ok: true } : { ok: false, error: 'no_session' }
+    },
+    stopHandoff: agentId => {
+      const run = listRunningHandoffs().find(h => h.agentId === agentId)
+      return run && stopHandoff(run.runId) ? { ok: true } : { ok: false, error: 'handoff_over' }
+    },
     send: (agentId, text) => (agentId === 'butler' ? deliverToButler(text) : deliverToAgent(agentId, text)),
     chat: (agentId, lite) => {
       const row = agentId === 'butler' ? { agent: 'Butler' } : butlerRows().find(r => r.agentId === agentId)
@@ -1115,11 +1131,8 @@ function agentsWithLastTask() {
     return { ...r, lastTask }
   })
 }
-/** Put text into an agent's chat as the owner's message, resuming the chat first when it is off. */
-async function deliverToAgent(agentId: string, text: string, sender?: Electron.WebContents): Promise<{ ok: boolean; error?: string }> {
-  if (!text.trim()) return { ok: false, error: 'bad_input' }
-  const row = butlerRows().find(r => r.agentId === agentId)
-  if (!row) return { ok: false, error: 'no_such_agent' }
+/** Resumes an agent's chat when it is off (as a click on it would); true once it is live. */
+async function wakeAgent(agentId: string, sender?: Electron.WebContents): Promise<boolean> {
   const chatId = `chat-${agentId}`
   const deadline = Date.now() + 60_000
   let asked = 0
@@ -1128,6 +1141,15 @@ async function deliverToAgent(agentId: string, text: string, sender?: Electron.W
     if (to && Date.now() - asked > 5000) { to.send('butler:startAgent', { agentId, mode: 'resume' }); asked = Date.now() }
     await new Promise(r => setTimeout(r, 500))
   }
+  return !!getChatSessionInfo(chatId)?.live
+}
+/** Put text into an agent's chat as the owner's message, resuming the chat first when it is off. */
+async function deliverToAgent(agentId: string, text: string, sender?: Electron.WebContents): Promise<{ ok: boolean; error?: string }> {
+  if (!text.trim()) return { ok: false, error: 'bad_input' }
+  const row = butlerRows().find(r => r.agentId === agentId)
+  if (!row) return { ok: false, error: 'no_such_agent' }
+  const chatId = `chat-${agentId}`
+  await wakeAgent(agentId, sender)
   for (let i = 0; i < 20; i++) {
     const r = sendExternalUserMessage(chatId, text)
     if (r.ok) return { ok: true }

@@ -60,7 +60,7 @@
     if (days < 7) return at.toLocaleDateString([], { weekday: 'short' })
     return at.toLocaleDateString([], { month: 'short', day: 'numeric' })
   }
-  const WHY = { replies_off: 'Control is off in Hive settings.', no_session: 'Could not start this chat. Is Hive open on the Mac?', already_answered: 'This was already answered.', bad_answer: 'Answer every question.', no_such_agent: 'This agent is gone.', not_pending: 'This was already handled.', in_progress: 'Still working on it…', no_executor: 'Hive cannot do this one yet.', bad_request: 'Check what you typed.', still_needs_you: 'Butler still needs you. See the question.', account_removed: 'This mail account is gone.', not_saved: 'Not saved. Is Hive open on the Mac?', busy: 'It is working. Compact when it stops.', not_found: 'This agent is gone.' }
+  const WHY = { handoff_active: 'A handoff is already running.', handoff_over: 'This handoff already ended.', no_goal: 'Pick a goal or write one.', replies_off: 'Control is off in Hive settings.', no_session: 'Could not start this chat. Is Hive open on the Mac?', already_answered: 'This was already answered.', bad_answer: 'Answer every question.', no_such_agent: 'This agent is gone.', not_pending: 'This was already handled.', in_progress: 'Still working on it…', no_executor: 'Hive cannot do this one yet.', bad_request: 'Check what you typed.', still_needs_you: 'Butler still needs you. See the question.', account_removed: 'This mail account is gone.', not_saved: 'Not saved. Is Hive open on the Mac?', busy: 'It is working. Compact when it stops.', not_found: 'This agent is gone.' }
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('')
   // POST to Hive; resolves to '' when done, null when unpaired, else the text to show.
   async function post(path, payload, ms) {
@@ -136,7 +136,8 @@
     return c
   }
   // In-page box (never the browser's own): resolves true on the main button, or the text when it asks for one; false on cancel.
-  function sure({ title, body, ok, input }) {
+  // `form` ({ node, read }) puts more in the box: read() gives the answer, or null to stay open.
+  function sure({ title, body, ok, input, form }) {
     return new Promise(resolve => {
       const d = el('dialog', 'sure'), h = el('h2', '', title), p = el('p', '', body), row = el('div', 'btns')
       const no = el('button', 'btn', 'Cancel'), yes = el('button', 'btn pri', ok)
@@ -150,11 +151,12 @@
         f.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); yes.click() } }
         d.append(f)
       }
+      if (form) { d.classList.add('wide'); d.append(form.node) }
       d.append(row); document.body.append(d)
       let done = false
       const end = v => { if (done) return; done = true; d.classList.add('out'); setTimeout(() => { d.close(); d.remove() }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 120); resolve(v) }
       no.onclick = () => end(false)
-      yes.onclick = () => end(f ? f.value.trim() : true)
+      yes.onclick = () => { const v = form ? form.read() : f ? f.value.trim() : true; if (v !== null) end(v) }
       d.addEventListener('cancel', e => { e.preventDefault(); end(false) })
       d.addEventListener('click', e => { if (e.target === d) end(false) })
       d.showModal(); if (f) { f.focus(); f.select() } else yes.focus()
@@ -180,6 +182,106 @@
     if (!err) a.compacting = true
     ui.problem = err
     drawPage(); void tick()
+  }
+  // ── Handoff: the agent works on its own until the goal holds or a limit is hit ──
+  const KIT = window.hiveHandoff
+  const checkRow = (label, on, change) => {
+    const b = el('button', 'tickrow'); b.type = 'button'; b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(on))
+    b.append(el('i', 'box'), el('span', '', label))
+    b.onclick = () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', String(v)); change(v) }
+    return b
+  }
+  const oneOf = (label, items, now, change) => {
+    const g = el('div', 'seg'); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', label)
+    for (const x of items) {
+      const b = el('button', 'segb'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', x.label + (x.hint ? ', ' + x.hint : ''))
+      b.append(el('b', '', x.label)); if (x.hint) b.append(el('small', '', x.hint))
+      b.setAttribute('aria-checked', String(x.key === now))
+      b.onclick = () => { for (const o of g.children) o.setAttribute('aria-checked', String(o === b)); change(x.key) }
+      g.append(b)
+    }
+    return g
+  }
+  function handoffForm() {
+    const on = new Set(['plan']), rules = new Set(KIT.reminders.map(r => r.key)), node = el('div', 'hform'), feature = el('input'), own = el('input'), how = el('input'), free = el('textarea'), err = el('p', 'herr')
+    let test = KIT.test, rope = 'normal'
+    const field = (f, name, max, hint) => { f.maxLength = max; f.placeholder = hint; f.setAttribute('aria-label', name); f.oninput = () => { err.hidden = true }; return f }
+    field(feature, 'Feature', 2000, 'Which feature?'); field(own, 'Your own rule', 500, '+ Your own rule for this run'); field(how, 'How to test', 300, 'How to test'); field(free, 'Your own goal', 4000, 'Or write your own goal')
+    free.rows = 2; feature.hidden = true; how.hidden = true; err.hidden = true; err.setAttribute('role', 'alert')
+    const more = el('details', 'hrules'), count = el('span'), sum = el('summary')
+    const recount = () => { count.textContent = rules.size + (rules.size === 1 ? ' rule' : ' rules') + ' · Test: ' + KIT.tests.find(t => t.key === test).label }
+    sum.append(count, icon('chev')); recount()
+    more.append(sum, ...KIT.reminders.map(r => checkRow(r.label, true, v => { if (v) rules.add(r.key); else rules.delete(r.key); recount() })),
+      oneOf('How to test', KIT.tests, test, k => { test = k; how.hidden = k !== 'other'; recount() }), how, own)
+    for (const p of KIT.presets) {
+      node.append(checkRow(p.label, on.has(p.key), v => {
+        if (v) on.add(p.key); else on.delete(p.key)
+        err.hidden = true
+        if (p.key === 'plan') more.hidden = !v
+        if (p.needsSpecify) { feature.hidden = !v; if (v) feature.focus() }
+      }))
+      if (p.key === 'plan') node.append(more)
+      if (p.needsSpecify) node.append(feature)
+    }
+    node.append(free, el('div', 'hlabel', 'Stop at the latest after'), oneOf('Limit', KIT.ropes, rope, k => { rope = k }),
+      el('p', '', 'It allows its own tool use while it runs, and pauses when it has a question for you.'), err)
+    return { node, read() {
+      const fail = (t, f) => { err.textContent = t; err.hidden = false; f.focus(); return null }
+      if (on.has('feature') && !feature.value.trim()) return fail('Say which feature.', feature)
+      if (!on.size && !free.value.trim()) return fail('Pick a goal or write one.', free)
+      return { rope, picks: { presets: [...on], reminders: [...rules], specify: { feature: feature.value }, customRule: own.value, test, testCustom: how.value, free: free.value } }
+    } }
+  }
+  const running = h => !!h && (h.status === 'running' || h.status === 'paused' || h.status === 'compacting')
+  async function handoff() {
+    const a = agents.find(x => x.agentId === view.id)
+    if (!a || !replies) return
+    const want = await sure({ title: 'Hand off to ' + a.agent, ok: 'Start', form: handoffForm() })
+    if (!want) return
+    const id = a.agentId
+    starting.add(id); drawPage()
+    const err = await post('/api/handoff', { op: 'start', agentId: id, ...want }, 70000)
+    starting.delete(id)
+    if (err === null || !ui) return
+    if (err) say(err)
+    drawPage(); void tick()
+  }
+  async function stopHandoff(id, name) {
+    if (!await sure({ title: 'Stop this handoff?', body: name + ' stops where it is. Work that is not committed stays.', ok: 'Stop' })) return
+    const err = await post('/api/handoff', { op: 'stop', agentId: id })
+    if (err === null || !ui) return
+    if (err) say(err)
+    void tick()
+  }
+  const starting = new Set()
+  let seenRuns = {}
+  try { seenRuns = JSON.parse(localStorage.getItem('hive-handoffs') || '{}') || {} } catch { seenRuns = {} }
+  const spent = h => { const m = Math.floor(h.elapsedMs / 60000); return (m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + m % 60 + 'm') + ' · turn ' + h.turns + ' · $' + h.cost.toFixed(2) }
+  // Built once per state of a run, so an open strip and the focus survive the refreshes.
+  let runKey = ''
+  function drawRun(a) {
+    const h = a && a.handoff, live = running(h)
+    ui.run.hidden = !h || (!live && seenRuns[a.agentId] === h.runId)
+    if (ui.run.hidden) { runKey = ''; return }
+    const key = JSON.stringify([a.agentId, h.runId, h.status, h.asks, replies])
+    if (key !== runKey) {
+      const wasOpen = runKey.includes(h.runId) && !!ui.run.querySelector('details')?.open
+      runKey = key
+      const word = h.status === 'done' ? 'Handoff done' : h.status === 'compacting' ? 'Handoff · compacting' : h.status === 'paused' ? (h.asks ? 'Handoff paused · needs your answer' : 'Handoff paused · usage limit') : live ? 'Handoff running' : 'Handoff stopped'
+      const d = el('details'), s = el('summary'), t = el('span', 'runt'), act = el('button', live ? 'runstop' : 'runx')
+      d.open = wasOpen
+      t.append(el('b', '', word), el('small', 'runm'))
+      s.append(dot(h.status === 'done' ? 'working' : h.status === 'running' ? 'working' : 'needs'), t, icon('chev'))
+      d.append(s)
+      if (!live && h.reason) d.append(el('p', '', h.reason))
+      for (const g of h.goals) d.append(el('p', 'rung', g))
+      act.type = 'button'
+      if (live) { act.textContent = 'Stop'; act.setAttribute('aria-label', 'Stop handoff'); act.hidden = !replies; act.onclick = () => void stopHandoff(a.agentId, a.agent) }
+      else { act.append(icon('x')); act.setAttribute('aria-label', 'Close handoff result'); act.onclick = () => { seenRuns[a.agentId] = h.runId; try { localStorage.setItem('hive-handoffs', JSON.stringify(seenRuns)) } catch { /* private mode */ } drawPage() } }
+      ui.run.className = 'run' + (live ? ' going' : h.status === 'done' ? ' done' : '')
+      ui.run.replaceChildren(d, act)
+    }
+    ui.run.querySelector('.runm').textContent = spent(h)
   }
   const paintLite = () => { for (const b of switches) b.setAttribute('aria-checked', String(lite)) }
 
@@ -228,7 +330,10 @@
     meta.append(sub, agentNote); tbox.append(title, meta)
     const compactBtn = el('button', 'compact'); compactBtn.type = 'button'; compactBtn.hidden = true
     compactBtn.onclick = () => void compact()
-    head.append(back, av, tbox, compactBtn, liteSwitch())
+    const handBtn = el('button', 'compact hand'); handBtn.type = 'button'; handBtn.hidden = true; handBtn.title = 'Hand off: it works on its own until the goal is met'
+    handBtn.setAttribute('aria-label', 'Handoff'); handBtn.append(icon('goal'), el('span', 'cw', 'Handoff'))
+    handBtn.onclick = () => void handoff()
+    head.append(back, av, tbox, handBtn, compactBtn, liteSwitch())
     const card = el('div', 'chatcard')
     const msgs = el('div', 'msgs')
     const sheet = el('div', 'sheet'); sheet.hidden = true
@@ -251,14 +356,15 @@
     scroll.onscroll = () => { if (scroll.clientHeight === seenHeight) stick = atBottom() }
     let seenHeight = 0
     new ResizeObserver(() => { seenHeight = scroll.clientHeight; if (stick) scroll.scrollTop = scroll.scrollHeight }).observe(scroll)
-    card.append(scroll, note, form)
+    const run = el('section', 'run'); run.hidden = true; run.setAttribute('aria-label', 'Handoff')
+    card.append(run, scroll, note, form)
     chat.append(head, card)
 
     const list = el('div', 'list')
     const stale = el('div', 'stale', 'Cannot reach Hive. Is the Mac awake and Hive open?'); stale.hidden = true; stale.setAttribute('role', 'alert')
     const toast = el('div', 'toast'); toast.hidden = true; toast.setAttribute('role', 'status')
     root.replaceChildren(top, stale, shell, tabs, toast)
-    ui = { toast, big, live, macName, hiveChip, ver, upd, updLabel, status, stale, side, sideNav, sideSearch, sideList, queue, agentSearch, main, tabs, list, chat, av, title, sub, agentNote, compact: compactBtn, msgs, scroll, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
+    ui = { toast, big, live, macName, hiveChip, ver, upd, updLabel, status, stale, side, sideNav, sideSearch, sideList, queue, agentSearch, main, tabs, list, chat, av, title, sub, agentNote, handBtn, run, compact: compactBtn, msgs, scroll, sheet, perms, ask, note, form, box, btn, btnLabel, grow, problem: '' }
     keys.side = keys.page = keys.tabs = keys.queue = ''
     paintLite()
   }
@@ -424,6 +530,10 @@
         ui.agentNote.disabled = !replies
         ui.agentNote.setAttribute('aria-label', a.note ? (replies ? 'Edit note: ' : 'Note: ') + a.note : 'Add a note')
         ui.agentNote.title = a.note || ''
+        drawRun(a)
+        ui.handBtn.hidden = !replies || a.agentId === 'butler' || running(a.handoff)
+        ui.handBtn.disabled = starting.has(a.agentId) || !!a.compacting
+        ui.handBtn.classList.toggle('busy', starting.has(a.agentId))
         const c = ui.compact, known = typeof a.ctx === 'number'
         c.hidden = !known && !a.compacting
         c.className = 'compact' + (known ? ctxTier(a) : '')
@@ -1048,7 +1158,7 @@
     chats[chatKey(view.id)] = { c, scroll: atEnd ? undefined : top }
     ui.title.textContent = c.agent
     lastChat = { agentId: view.id, items: c.items }
-    m.replaceChildren(...(c.items.length ? c.items.map(i => { const d = el('div', 'm ' + i.role); body(d, i.text); return d }) : [el('div', 'empty', 'No messages yet.')]))
+    m.replaceChildren(...(c.items.length ? c.items.map(i => { const d = el('div', 'm ' + i.role + (i.role === 'user' && i.text.startsWith('/goal ') ? ' goal' : '')); body(d, i.text); return d }) : [el('div', 'empty', 'No messages yet.')]))
     sc.scrollTop = atEnd ? sc.scrollHeight : top
     stick = atEnd
     drawOutbox()

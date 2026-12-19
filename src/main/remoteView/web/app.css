@@ -445,3 +445,33 @@ body.in-chat .toast { bottom:calc(96px + env(safe-area-inset-bottom)) }
 @media (min-width:900px) { .comb { --w:128px } .page .card.ap { background:var(--tert) } }
 @media (prefers-reduced-motion: reduce) { .cell, .peek { transition:none } }
 @media (min-width:900px) { .label a[href="#/agents"] { display:none } .grid.wide { align-items:start; gap:14px } }
+/* Handoff: the form, and the strip on top of the chat */
+.compact.hand .ic { width:16px; height:16px } .compact.hand.busy { animation:hand-wait 1s ease-in-out infinite alternate }
+@keyframes hand-wait { to { opacity:.35 } }
+.sure.wide { width:min(520px, calc(100% - 24px)); max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y:auto; overscroll-behavior:contain }
+.hform { display:grid; gap:4px; margin-top:12px } .hform > input { margin:2px 0 8px }
+.hform textarea { width:100%; resize:none; margin-top:8px; padding:10px 12px; border:0; border-radius:12px; background:var(--tert); box-shadow:inset 0 0 0 1px var(--line); color:var(--ink); font:16px/1.4 var(--body); outline:none }
+.hform textarea:focus { box-shadow:inset 0 0 0 2px var(--accent) } .hform input::placeholder, .hform textarea::placeholder { color:var(--muted) }
+.tickrow { display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:6px 4px; border-radius:10px; font-size:15px; line-height:1.35 }
+.tickrow .box { flex:none; width:20px; height:20px; border-radius:6px; background:var(--tert); box-shadow:inset 0 0 0 1.5px var(--line2); display:grid; place-items:center; transition:background 150ms }
+.tickrow .box::after { content:''; width:5px; height:10px; margin-top:-3px; border:solid var(--on); border-width:0 2px 2px 0; transform:rotate(45deg) scale(.5); opacity:0; transition:transform 150ms cubic-bezier(.2,.8,.2,1), opacity 100ms }
+.tickrow[aria-checked="true"] .box { background:var(--accent-deep); box-shadow:none } .tickrow[aria-checked="true"] .box::after { opacity:1; transform:rotate(45deg) }
+.hrules { margin:0 0 6px 34px; border-radius:12px; background:var(--tert); box-shadow:inset 0 0 0 1px var(--line); padding:0 12px }
+.hrules summary, .run summary { display:flex; align-items:center; gap:8px; cursor:pointer; list-style:none } .hrules summary::-webkit-details-marker, .run summary::-webkit-details-marker { display:none }
+.hrules summary { min-height:44px; font-size:13px; color:var(--ink2); justify-content:space-between } .hrules[open] { padding-bottom:12px }
+.hrules summary .ic, .run summary .ic { flex:none; width:16px; height:16px; color:var(--muted); transform:rotate(90deg); transition:transform 150ms } .hrules[open] summary .ic, .run details[open] summary .ic { transform:rotate(-90deg) }
+.hrules .tickrow { font-size:14px } .hrules input { background:var(--card); margin-top:8px } .hrules .seg { margin-top:8px; background:var(--card) }
+.hlabel { margin-top:12px; font-size:13px; color:var(--muted) }
+.seg { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:3px; padding:3px; border-radius:13px; background:var(--tert); box-shadow:inset 0 0 0 1px var(--line) }
+.segb { min-height:44px; padding:5px 4px; border-radius:10px; text-align:center; color:var(--ink2); transition:background 150ms } .segb b { display:block; font-weight:600; font-size:13px } .segb small { font-size:11px; color:var(--muted) }
+.segb[aria-checked="true"] { background:var(--hover); color:var(--ink); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent) }
+.hform .herr { color:var(--danger); margin:4px 0 0 }
+.run { flex:none; display:flex; align-items:flex-start; gap:8px; margin:8px 8px 0; padding:0 6px 0 12px; border-radius:14px; background:var(--tert); box-shadow:inset 0 0 0 1px var(--line); animation:sheet-in 250ms cubic-bezier(.2,.8,.2,1) }
+.run.going { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 0 18px -6px var(--accent) } .run.done { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--working) 50%, transparent) }
+.run details { flex:1; min-width:0; max-height:40dvh; overflow-y:auto } .run summary { min-height:48px } .runt { flex:1; min-width:0 }
+.runt b { display:block; font-weight:600; font-size:14px; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis } .runm { font:11.5px var(--mono); color:var(--muted) }
+.run p { margin:0 0 10px; font-size:13px; line-height:1.45; overflow-wrap:anywhere } .run .rung { color:var(--muted) }
+.runstop { flex:none; height:34px; margin:7px 0; padding:0 14px; border-radius:10px; font-weight:600; font-size:13px; color:var(--danger); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--danger) 45%, transparent) } .runstop:active { transform:scale(.96) }
+.runx { flex:none; width:36px; height:48px; display:grid; place-items:center; color:var(--muted) } .runx .ic { width:16px; height:16px }
+.m.user.goal { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; padding-bottom:0; border-bottom:9px solid var(--me) }
+@media (prefers-reduced-motion: reduce) { .run, .compact.hand.busy { animation:none } }

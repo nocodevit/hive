@@ -5,8 +5,10 @@ import {
   appendPlanReminders,
   TEST_METHODS,
   DEFAULT_TEST_METHOD,
-  resolveTestRule
-} from '../components/handoffReminders'
+  resolveTestRule,
+  buildHandoffGoals,
+  handoffScript
+} from '../../shared/handoff-goals'
 
 const PLAN_BASE =
   'work through the plan you presented via ExitPlanMode above, item by item'
@@ -151,5 +153,22 @@ describe('test method choice', () => {
     const withNone = appendPlanReminders(PLAN_BASE, new Set(DEFAULT_REMINDER_KEYS))
     const withBlank = appendPlanReminders(PLAN_BASE, new Set(DEFAULT_REMINDER_KEYS), '', '  ')
     expect(withBlank).toBe(withNone)
+  })
+})
+
+describe('buildHandoffGoals', () => {
+  const none = { presets: [], specify: {}, reminders: [], customRule: '', test: 'local', testCustom: '', free: '' }
+  it('form order; rules ride in the plan goal; blank text adds nothing', () => {
+    const g = buildHandoffGoals({ ...none, presets: ['tests', 'feature', 'plan', 'unknown'], specify: { feature: ' dark mode ' }, reminders: ['code-quality'], customRule: 'No new packages.', free: ' deploy ' })
+    expect(g).toHaveLength(4)
+    expect(g[0]).toContain('1. Keep code quality high'); expect(g[0]).toContain('local pr:check'); expect(g[0]).toContain('No new packages.')
+    expect(g[1]).toContain('dark mode.'); expect(g[2]).toContain('exits 0'); expect(g[3]).toBe('deploy')
+    expect(buildHandoffGoals({ ...none, presets: ['feature'], free: ' ' })).toEqual([])
+  })
+  it('serves the choices as a script', () => {
+    const w: any = {}; new Function('window', handoffScript())(w)
+    expect(w.hiveHandoff.presets.map((p: any) => p.key)).toEqual(['plan', 'feature', 'tests', 'lint'])
+    expect(w.hiveHandoff.reminders.map((r: any) => r.key)).toEqual([...DEFAULT_REMINDER_KEYS])
+    expect(w.hiveHandoff.ropes).toHaveLength(3)
   })
 })

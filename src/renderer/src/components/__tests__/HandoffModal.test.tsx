@@ -2,7 +2,8 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
-import HandoffModal, { GOAL_PRESETS, ROPE_PRESETS } from '../HandoffModal'
+import HandoffModal from '../HandoffModal'
+import { GOAL_PRESETS, ROPE_PRESETS } from '../../../../shared/handoff-goals'
 
 afterEach(() => cleanup())
 

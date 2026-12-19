@@ -15,7 +15,7 @@ const got = () => (existsSync(join(root, 'got')) ? readFileSync(join(root, 'got'
 test.beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'hive-e2e-rvl-'))
   const data = join(root, 'data')
-  mkdirSync(data); mkdirSync(join(root, 'claude-home'))
+  mkdirSync(data); mkdirSync(join(root, 'claude-home', 'projects', 'p'), { recursive: true })
   const fake = join(root, 'fake-claude')
   writeFileSync(fake, `#!${process.execPath}
 const fs = require('fs'), out = o => process.stdout.write(JSON.stringify(o) + '\\n')
@@ -25,7 +25,20 @@ const input = { questions: [
 require('readline').createInterface({ input: process.stdin }).on('line', l => {
   fs.appendFileSync(${JSON.stringify(join(root, 'got'))}, l + '\\n')
   let j; try { j = JSON.parse(l) } catch { return }
-  if (j.type === 'user') {
+  const said = j.type === 'user' ? j.message.content.map(c => c.text || '').join('') : ''
+  const goal = (met, more) => fs.appendFileSync(${JSON.stringify(join(root, 'claude-home', 'projects', 'p', 's1.jsonl'))}, JSON.stringify({ type: 'attachment', cwd: '/x', timestamp: new Date().toISOString(), attachment: { type: 'goal_status', met, condition: global.goal, ...more } }) + '\\n')
+  if (said.startsWith('/goal clear')) { goal(true, { sentinel: true }); out({ type: 'result', subtype: 'success', session_id: 's1', total_cost_usd: 0 }) }
+  else if (said.startsWith('/goal ')) {
+    global.goal = said.slice(6); goal(false, { sentinel: true })
+    out({ type: 'assistant', session_id: 's1', message: { content: [{ type: 'text', text: 'On it' }] } })
+    out({ type: 'control_request', request_id: 'own', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'npm test' } } })
+  } else if (said === 'ask me') {
+    out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't2', name: 'AskUserQuestion', input }] } })
+    out({ type: 'control_request', request_id: 'q1', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input } })
+  } else if (said === 'finish the goal') {
+    goal(true, { reason: 'Every item is verified' })
+    out({ type: 'result', subtype: 'success', session_id: 's1', total_cost_usd: 0.25 })
+  } else if (j.type === 'user') {
     out({ type: 'system', subtype: 'init', session_id: 's1' })
     out({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'rm -rf build' } }] } })
     out({ type: 'control_request', request_id: 'p1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm -rf build' } } })
@@ -138,4 +151,67 @@ test('Butler is first in the list; a message starts its chat', async () => {
   await phone.getByLabel('Message').fill('hello butler')
   await phone.getByRole('button', { name: 'Start', exact: true }).click()
   await expect.poll(got, { timeout: 60000 }).toContain('hello butler')
+})
+
+test('hand off from the phone: it runs, ends when the goal is met, and can be stopped', async () => {
+  const shot = async (n: string) => { if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, n), animations: 'disabled' }) }
+  await phone.goto(`${BASE}/#/a/a1`)
+  const btn = phone.getByRole('button', { name: 'Handoff', exact: true }), strip = phone.getByRole('region', { name: 'Handoff' })
+  await btn.click()
+  const form = phone.getByRole('dialog', { name: 'Hand off to Missy' }), plan = form.getByRole('checkbox', { name: /Execute the plan/ })
+  await expect(plan).toBeChecked()
+  await shot('hand-form.png')
+  // No goal: it says so and stays open.
+  await plan.click()
+  await form.getByRole('button', { name: 'Start' }).click()
+  await expect(form.getByRole('alert')).toHaveText('Pick a goal or write one.')
+  await plan.click()
+  await form.getByText(/5 rules/).click()
+  await form.getByRole('checkbox', { name: 'Keep code quality high' }).click()
+  await expect(form.getByText(/4 rules/)).toBeVisible()
+  await shot('hand-rules.png')
+  await form.getByRole('radio', { name: /Quick/ }).click()
+  await form.getByRole('button', { name: 'Start' }).click()
+  await expect.poll(got, { timeout: 60000 }).toContain('/goal work through the plan')
+  expect(got()).toContain('(or stop after 15 turns)')
+  expect(got()).not.toContain('Keep code quality high')
+  // Its own tool use needs nobody.
+  await expect.poll(got).toMatch(/"request_id":"own".*"behavior":"allow"/)
+  await expect(strip).toContainText('Handoff running')
+  await expect(btn).toBeHidden()
+  await shot('hand-run.png')
+
+  // It stops for a question; the answer lets it go on.
+  const send = phone.getByRole('button', { name: 'Send', exact: true }), ask = phone.getByRole('form', { name: 'Question' })
+  // The page takes no typing until the closing dialog is gone.
+  await expect(form).toBeHidden()
+  await phone.getByLabel('Message').fill('ask me'); await send.click()
+  await expect(strip).toContainText('needs your answer', { timeout: 15000 })
+  await shot('hand-ask.png')
+  await ask.getByRole('button', { name: /Blue/ }).click()
+  await ask.getByRole('button', { name: 'Large' }).click()
+  await ask.getByRole('button', { name: 'Answer' }).click()
+  await expect(strip).toContainText('Handoff running', { timeout: 15000 })
+
+  await phone.getByLabel('Message').fill('finish the goal')
+  await phone.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(strip).toContainText('Handoff done', { timeout: 15000 })
+  await expect(strip).toContainText('$0.25')
+  await strip.getByText('Handoff done').click()
+  await expect(strip.getByText('Every item is verified')).toBeVisible()
+  await shot('hand-done.png')
+  await strip.getByRole('button', { name: 'Close handoff result' }).click()
+  await expect(strip).toBeHidden()
+
+  await phone.setViewportSize({ width: 1280, height: 800 }); await phone.emulateMedia({ colorScheme: 'dark' })
+  await btn.click()
+  await expect(plan).toBeChecked()
+  await shot('hand-form-wide.png')
+  await form.getByRole('button', { name: 'Start' }).click()
+  await expect(strip).toContainText('Handoff running', { timeout: 15000 })
+  await shot('hand-run-wide.png')
+  await strip.getByRole('button', { name: 'Stop handoff' }).click()
+  await phone.getByRole('dialog', { name: 'Stop this handoff?' }).getByRole('button', { name: 'Stop' }).click()
+  await expect.poll(got).toContain('/goal clear')
+  await expect(strip).toContainText('Handoff stopped')
 })

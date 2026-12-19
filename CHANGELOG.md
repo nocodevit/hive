@@ -7,6 +7,24 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.49.0] — 2026-12-19
+
+##### Remote View
+
+- **Hand off from your phone.** The flag button in an agent's chat opens the same goals as on your Mac. "Execute the plan I approved" is picked already. Choose how long it may run and press Start; it works on its own from there.
+- **See it run.** A strip on top of the chat shows the time, turns and cost, with a Stop button. If the agent has a question, the strip says so, and your answer lets it go on.
+- **Refresh button** next to the version number, for when Remote View is in your Dock and has no browser bar.
+- **Idle agents show their last task again** instead of "No messages yet".
+
+##### Fixes
+
+- **A handoff now ends when its goal is met.** It used to keep counting until it hit a limit. The result also says why the goal counts as met.
+- A handoff that stops for a question stays paused until you answer.
+- Tool use during a handoff is allowed even when that chat is not open in the Hive window.
+- Botanic: less empty space under the top menu, and the menu no longer sits against the window edge.
+
+---
+
 ## [2.48.2] — 2026-12-16
 
 ##### Remote View

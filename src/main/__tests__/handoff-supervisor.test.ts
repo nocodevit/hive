@@ -10,6 +10,7 @@ import {
   endPause,
   formatDuration,
   formatRemaining,
+  goalOutcome,
   initialState,
   liveElapsedMs,
   parseStreamJsonLine,
@@ -334,5 +335,21 @@ describe('formatRemaining', () => {
   })
   it('returns "no wall cap" when maxWallTimeMs undefined', () => {
     expect(formatRemaining(baseState(), baseConfig({ breakers: {} as HandoffBreakers }), T0)).toBe('no wall cap')
+  })
+})
+
+describe('goalOutcome', () => {
+  const at = (ms: number, a: object) => JSON.stringify({ type: 'attachment', timestamp: new Date(T0 + ms).toISOString(), attachment: { type: 'goal_status', condition: 'ship it', ...a } })
+  const set = at(1, { met: false, sentinel: true }), notYet = at(2, { met: false, reason: 'no tests yet' }), met = at(3, { met: true, reason: 'all tests pass', iterations: 1 })
+  it('met, not yet, cleared', () => {
+    expect(goalOutcome([set, notYet], 'ship it', T0)).toBeNull()
+    expect(goalOutcome([set, notYet, met, 'not json "goal_status"', '{}'], 'ship it', T0)).toEqual({ met: true, reason: 'all tests pass' })
+    expect(goalOutcome([set, at(3, { met: true, sentinel: true })], 'ship it', T0)).toEqual({ met: false, reason: 'goal cleared' })
+    expect(goalOutcome([], 'ship it', T0)).toBeNull()
+  })
+  it('only this goal, only since this run began', () => {
+    expect(goalOutcome([met], 'ship it now', T0)).toBeNull()
+    expect(goalOutcome([met], 'ship it', T0 + 10)).toBeNull()
+    expect(goalOutcome([met, at(4, { met: false, sentinel: true })], 'ship it', T0)).toBeNull()
   })
 })

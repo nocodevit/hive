@@ -154,6 +154,13 @@ const sessions = new Map<string, ChatSession>()
  */
 const sessionAllowedTools = new Map<string, Set<string>>()
 
+/** Chats with a running handoff: their tool asks are allowed here, open in the window or not. */
+const handoffChats = new Set<string>()
+export function setHandoffChat(id: string, on: boolean): void {
+  if (on) handoffChats.add(id)
+  else handoffChats.delete(id)
+}
+
 function getAllowedTools(id: string): Set<string> {
   let set = sessionAllowedTools.get(id)
   if (!set) { set = new Set(); sessionAllowedTools.set(id, set) }
@@ -929,7 +936,7 @@ export function startChat(id: string, opts: StartOpts = {}) {
       // for that tool are answered here without waking the renderer
       // modal. Also collapses the "4 parallel calls in one turn = 4
       // clicks" pattern into zero clicks after the first.
-      const decision = shouldAutoAllow(ev, allowedTools)
+      const decision = shouldAutoAllow(ev, allowedTools, handoffChats.has(id))
       if (decision.autoAllow) {
         respondPermission(id, decision.requestId, 'allow', decision.input)
         // Log the auto-allow for post-mortem, but skip broadcast + skip

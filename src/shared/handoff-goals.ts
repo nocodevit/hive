@@ -1,3 +1,6 @@
+// What a Handoff asks for: the goals, rules and limits to pick from. One copy for
+// Hive's own window (HandoffModal) and Remote View.
+
 /**
  * Standing-rule reminders for the "Execute the plan I approved above" handoff
  * preset (HandoffModal). The user kept retyping the same fixed instructions in
@@ -117,3 +120,72 @@ export function appendPlanReminders(
   const block = rules.map((r, i) => `${i + 1}. ${r}`).join(' ')
   return `${basePlanText}. While doing so, follow these standing rules: ${block}`
 }
+
+export interface GoalPreset {
+  key: string
+  label: string
+  needsSpecify: boolean
+  render: (specify: string) => string
+}
+
+export const GOAL_PRESETS: GoalPreset[] = [
+  // v2.2.3: prompts strengthened to force per-item explicit reporting.
+  // Without this, /goal's Haiku evaluator (which only reads what claude
+  // SAYS in the transcript, can't independently verify) may keep judging
+  // "not verified" even when claude silently did the work — burning
+  // turns on redundant checks until the turn cap trips.
+  { key: 'plan', label: 'Execute the plan I approved above (Plan Mode)', needsSpecify: false,
+    render: () => 'work through the plan you presented via ExitPlanMode above, item by item. After finishing each item, briefly state which item you completed and how you verified it (test output, file paths, commit sha). Only consider done when every item is both implemented AND verified' },
+  { key: 'feature', label: 'Feature done', needsSpecify: true,
+    render: s => `implement this feature and verify it works: ${s}. After each substantive change, briefly state what changed and how you verified it (test output, screenshot, file diff). Only consider done when the feature is both implemented AND verified` },
+  { key: 'tests', label: 'Tests pass (npm test / vitest / etc.)', needsSpecify: false,
+    render: () => 'the project test command (npm test / vitest run / pytest — whichever this project uses) exits 0 with zero failures. Run the command and quote its actual exit code and pass/fail summary in the conversation so completion can be verified from the transcript' },
+  { key: 'lint', label: 'Lint clean', needsSpecify: false,
+    render: () => 'the project lint command exits 0 with zero errors. Run the command and quote its actual output so completion can be verified from the transcript' }
+]
+
+export type RopeKey = 'quick' | 'normal' | 'marathon'
+export interface RopePresetUI { key: RopeKey; label: string; hint: string; turns: number; cost: number; wallH: number }
+export const ROPE_PRESETS: RopePresetUI[] = [
+  { key: 'quick',    label: 'Quick',    hint: '~15m · ~$1',  turns: 15,  cost: 1,  wallH: 0.25 },
+  { key: 'normal',   label: 'Normal',   hint: '~2h · ~$5',   turns: 60,  cost: 5,  wallH: 2 },
+  { key: 'marathon', label: 'Marathon', hint: '~8h · ~$20',  turns: 200, cost: 20, wallH: 8 }
+]
+
+/** What the owner picked in a Handoff form. */
+export interface HandoffPicks {
+  presets: string[]
+  /** Text of the presets that need one. */
+  specify: Record<string, string>
+  reminders: string[]
+  customRule: string
+  test: string
+  testCustom: string
+  free: string
+}
+
+/** The goals to hold, in form order. A picked preset whose text is missing is left out. */
+export function buildHandoffGoals(p: HandoffPicks): string[] {
+  const out: string[] = []
+  for (const preset of GOAL_PRESETS) {
+    if (!p.presets.includes(preset.key)) continue
+    if (preset.needsSpecify) {
+      const s = (p.specify[preset.key] || '').trim()
+      if (s) out.push(preset.render(s))
+    } else if (preset.key === 'plan') {
+      // The rules ride inside the single plan goal.
+      out.push(appendPlanReminders(preset.render(''), new Set(p.reminders), p.customRule, resolveTestRule(p.test, p.testCustom)))
+    } else out.push(preset.render(''))
+  }
+  const free = p.free.trim()
+  if (free) out.push(free)
+  return out
+}
+
+/** The page script Remote View serves: the same choices, without the goal texts. */
+export const handoffScript = (): string => `window.hiveHandoff = ${JSON.stringify({
+  presets: GOAL_PRESETS.map(({ key, label, needsSpecify }) => ({ key, label, needsSpecify })),
+  reminders: PLAN_REMINDERS.map(({ key, label }) => ({ key, label })),
+  tests: TEST_METHODS.map(({ key, label }) => ({ key, label })), test: DEFAULT_TEST_METHOD,
+  ropes: ROPE_PRESETS.map(({ key, label, hint }) => ({ key, label, hint }))
+}).replace(/</g, '\\u003c')};\n`

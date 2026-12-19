@@ -60,7 +60,7 @@ export type AutoAllowDecision =
  * `respondPermission(id, requestId, 'allow', input)` without any
  * further parsing at the call site.
  */
-export function shouldAutoAllow(event: unknown, allowedTools: Set<string>): AutoAllowDecision {
+export function shouldAutoAllow(event: unknown, allowedTools: Set<string>, handoff = false): AutoAllowDecision {
   if (!event || typeof event !== 'object') return { autoAllow: false }
   const ev = event as Record<string, unknown>
   if (ev.type !== 'control_request') return { autoAllow: false }
@@ -70,7 +70,8 @@ export function shouldAutoAllow(event: unknown, allowedTools: Set<string>): Auto
   if (r.subtype !== 'can_use_tool') return { autoAllow: false }
   const toolName = r.tool_name
   if (typeof toolName !== 'string' || !toolName) return { autoAllow: false }
-  if (!allowedTools.has(toolName)) return { autoAllow: false }
+  // A running handoff allows every tool; a question is still the owner's to answer.
+  if (!allowedTools.has(toolName) && !(handoff && toolName !== 'AskUserQuestion')) return { autoAllow: false }
   const requestId = ev.request_id
   if (typeof requestId !== 'string' || !requestId) return { autoAllow: false }
   // Only accept plain object input. Arrays/nulls/primitives → coerce to {}

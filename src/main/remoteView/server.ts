@@ -9,6 +9,8 @@
 //     HttpOnly cookie; only the cookie's hash is stored, and it can be revoked.
 // Settings: <data>/remote-view.json { enabled, replies, devices }
 
+import type { HandoffPicks } from '../../shared/handoff-goals'
+import type { HandoffState } from '../handoff-supervisor'
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import type { OpenPermission, OpenQuestion } from './questions'
@@ -34,6 +36,22 @@ export interface ViewAgent {
   ctxTier?: 'normal' | 'warn' | 'urgent'
   /** A /compact is running. */
   compacting?: boolean
+  /** A Handoff (/goal run), going on or just ended. */
+  handoff?: ViewHandoff
+}
+export interface ViewHandoff { runId: string; status: HandoffState['status']; turns: number; cost: number; elapsedMs: number; goals: string[]; reason?: string; asks?: boolean }
+export const viewHandoff = (h: HandoffState | undefined): ViewHandoff | undefined => h && {
+  runId: h.runId, status: h.status, turns: h.turnCount, cost: h.totalCostUsd, elapsedMs: h.elapsedMs,
+  goals: (h.goals ?? []).map(g => g.slice(0, 3000)), reason: h.stopReason?.slice(0, 1500), asks: !!h.askedQuestion || undefined
+}
+/** The page's Handoff form; null when it is not one. */
+export function readPicks(v: any): HandoffPicks | null {
+  const text = (x: unknown, max: number) => (x === undefined ? '' : typeof x === 'string' && x.length <= max ? x : null)
+  const keys = (x: unknown) => (Array.isArray(x) && x.length <= 20 && x.every(k => typeof k === 'string') ? x as string[] : null)
+  const presets = keys(v?.presets), reminders = keys(v?.reminders)
+  const feature = text(v?.specify?.feature, 2000), customRule = text(v?.customRule, 500), test = text(v?.test, 40), testCustom = text(v?.testCustom, 300), free = text(v?.free, 4000)
+  if (!presets || !reminders || feature === null || customRule === null || test === null || testCustom === null || free === null) return null
+  return { presets, reminders, specify: { feature }, customRule, test, testCustom, free }
 }
 export interface ViewChat { agent: string; version: string; items: { role: string; text: string }[] }
 type ChatItem = ViewChat['items'][number]
@@ -86,6 +104,9 @@ export interface ViewSource {
   send(agentId: string, text: string): Promise<Result>
   /** Starts a /compact and returns at once; the agent row shows it running. */
   compact(agentId: string): Result
+  /** Hands a goal off: the agent works until it holds or a limit is hit. Starts the chat when it is off. */
+  handoff(agentId: string, picks: HandoffPicks, rope: string): Promise<Result>
+  stopHandoff(agentId: string): Result
   /** Changes the owner's note on an agent; '' removes it. Answers once Hive has saved it. */
   setNote(agentId: string, note: string): Promise<Result>
   /** Installs the newest Hive; answers once staged, then Hive restarts. */
@@ -232,7 +253,7 @@ export function createViewHandler(deps: HandlerDeps) {
       const url = new URL(req.url || '/', 'http://view.local')
       const path = url.pathname
 
-      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer' || path === '/api/permit' || path === '/api/approve' || path === '/api/card' || path === '/api/reopen' || path === '/api/todo' || path === '/api/compact' || path === '/api/note' || path === '/api/update') {
+      if (path === '/api/pair' || path === '/api/send' || path === '/api/answer' || path === '/api/permit' || path === '/api/approve' || path === '/api/card' || path === '/api/reopen' || path === '/api/todo' || path === '/api/compact' || path === '/api/handoff' || path === '/api/note' || path === '/api/update') {
         if (req.method !== 'POST') return json(405, { ok: false, error: 'method' })
         // Only this page may post: browsers always send Origin on a POST.
         const origin = req.headers.origin || ''
@@ -300,6 +321,12 @@ export function createViewHandler(deps: HandlerDeps) {
         if (path === '/api/note') {
           if (typeof body?.agentId !== 'string' || typeof body?.note !== 'string' || body.note.trim().length > NOTE_MAX) return json(400, { ok: false, error: 'bad_request' })
           const r = await deps.source.setNote(body.agentId, body.note.trim()).catch(() => ({ ok: false, error: 'not_saved' }))
+          return json(r.ok ? 200 : 409, r)
+        }
+        if (path === '/api/handoff') {
+          const picks = body?.op === 'start' ? readPicks(body.picks) : null
+          if (typeof body?.agentId !== 'string' || (body.op !== 'stop' && (!picks || typeof body.rope !== 'string'))) return json(400, { ok: false, error: 'bad_request' })
+          const r = picks ? await deps.source.handoff(body.agentId, picks, body.rope).catch(() => ({ ok: false, error: 'no_session' })) : deps.source.stopHandoff(body.agentId)
           return json(r.ok ? 200 : 409, r)
         }
         if (path === '/api/compact') {

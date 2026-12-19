@@ -9,6 +9,7 @@ import manifest from './web/manifest.webmanifest?raw'
 import hex from './web/hex.svg?raw'
 import icon from './web/icon.png?inline'
 import { searchScript } from '../../shared/sidebar-search'
+import { handoffScript } from '../../shared/handoff-goals'
 
 export const REMOTE_VIEW_PORT = Number(process.env.HIVE_REMOTE_VIEW_PORT) || 17741
 
@@ -16,6 +17,7 @@ const FILES = {
   '/': { type: 'text/html; charset=utf-8', body: html },
   '/app.js': { type: 'text/javascript; charset=utf-8', body: js },
   '/search.js': { type: 'text/javascript; charset=utf-8', body: searchScript() },
+  '/handoff.js': { type: 'text/javascript; charset=utf-8', body: handoffScript() },
   '/app.css': { type: 'text/css; charset=utf-8', body: css },
   '/hex.svg': { type: 'image/svg+xml', body: hex },
   '/manifest.webmanifest': { type: 'application/manifest+json', body: manifest },
