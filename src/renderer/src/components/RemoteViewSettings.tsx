@@ -21,7 +21,7 @@ export function RemoteViewSettings() {
     let alive = true
     window.api.remoteView.state().then(s => { if (alive) setState(s) }).catch(() => {})
     const off = window.api.remoteView.onChange(s => {
-      setState(prev => { if (prev && s.devices.length > prev.devices.length) setCode(null); return s })
+      setState(prev => { if (prev && s.devices.some(d => !prev.devices.some(p => p.id === d.id && p.pairedAt === d.pairedAt))) setCode(null); return s })
     })
     return () => { alive = false; off() }
   }, [])
@@ -109,7 +109,7 @@ export function RemoteViewSettings() {
                     className="flex-1 min-w-0 px-2 py-0.5 rounded-md bg-bg-hover text-text-primary outline-none focus:ring-1 focus:ring-accent"
                   />
                 ) : (
-                  <span className="text-text-primary">{d.name} <span className="text-text-muted">· paired {new Date(d.pairedAt).toLocaleDateString()} · seen {new Date(d.lastSeen).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span></span>
+                  <span className="text-text-primary">{d.name} <span className="text-text-muted">{d.via ? `· ${d.via} ` : ''}· paired {new Date(d.pairedAt).toLocaleDateString()} · seen {new Date(d.lastSeen).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span></span>
                 )}
                 {editing?.id !== d.id && <button aria-label={`Rename ${d.name}`} onClick={() => setEditing({ id: d.id, name: d.name })} className="text-text-muted hover:text-text-primary cursor-pointer">Rename</button>}
                 <button aria-label={`Remove ${d.name}`} onClick={async () => setState(await window.api.remoteView.revoke(d.id))} className="text-text-muted hover:text-red-400 cursor-pointer">Remove</button>
@@ -117,7 +117,7 @@ export function RemoteViewSettings() {
             ))}
           </div>
         )}
-        <p className="mt-1.5 text-[12px] text-text-muted">{state?.replies ? 'Paired devices can message, start chats, answer, allow tools and approve.' : 'Read only.'} Only devices on your Tailscale network that you paired.</p>
+        <p className="mt-1.5 text-[12px] text-text-muted">{state?.replies ? 'Paired devices can message, start chats, answer, allow tools and approve.' : 'Read only.'} Only devices on your Tailscale network that you paired. Safari and the Home Screen app each pair once.</p>
       </div>
     </div>
   )

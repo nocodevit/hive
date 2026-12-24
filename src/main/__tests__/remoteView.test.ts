@@ -3,7 +3,7 @@ import { createServer, request, type Server } from 'http'
 import { mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { CODE_TTL_MS, COOKIE, cookieToken, createPairing, createViewHandler, liteItems, readViewSettings } from '../remoteView/server'
+import { CODE_TTL_MS, COOKIE, cookieToken, createPairing, createViewHandler, deviceVia, liteItems, readViewSettings, writeViewSettings } from '../remoteView/server'
 import { buildAnswers, createQuestionWatch } from '../remoteView/questions'
 import { serveOff, serveOn } from '../remoteView/serve'
 
@@ -49,6 +49,42 @@ describe('pairing', () => {
     expect(p.rename('nope', 'x')).toBe(false)
     expect(p.rename(id, 'x'.repeat(80))).toBe(true)
     expect(readViewSettings(file).devices[0].name).toHaveLength(40)
+  })
+  it('a paired browser that pairs again keeps its one record and name; another browser gets its own', () => {
+    let at = 1000
+    const p = createPairing(file, () => at)
+    const { token } = p.redeem(p.newCode().code, 'iPhone Safari') as { token: string }
+    p.rename(readViewSettings(file).devices[0].id, 'My phone')
+    at = 2000
+    expect(p.redeem(p.newCode().code, 'iPhone Safari', token)).toEqual({ ok: true, token })
+    expect(readViewSettings(file).devices).toMatchObject([{ name: 'My phone', via: 'Safari', pairedAt: 2000 }])
+    p.redeem(p.newCode().code, 'iPhone', '', true)
+    expect(readViewSettings(file).devices.map(d => d.via)).toEqual(['Safari', 'Home Screen'])
+  })
+  it('the cookie of a removed device does not bring it back', () => {
+    const p = createPairing(file)
+    const { token } = p.redeem(p.newCode().code, 'iPhone') as { token: string }
+    p.revoke(readViewSettings(file).devices[0].id)
+    const again = p.redeem(p.newCode().code, 'iPhone', token) as { token: string }
+    expect(again.token).not.toBe(token)
+    expect(p.check(token)).toBe(false)
+  })
+  it('a device paired before this label existed gets it on its next visit', () => {
+    const p = createPairing(file)
+    const { token } = p.redeem(p.newCode().code, 'iPhone') as { token: string }
+    const s = readViewSettings(file)
+    delete s.devices[0].via
+    writeViewSettings(file, s)
+    p.check(token, 'iPhone', true)
+    expect(readViewSettings(file).devices[0].via).toBe('Home Screen')
+  })
+  it('names the browser or app', () => {
+    const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) '
+    expect(deviceVia(ios + 'Version/18.0 Mobile/15E148 Safari/604.1', false)).toBe('Safari')
+    expect(deviceVia(ios + 'CriOS/130.0 Mobile/15E148 Safari/604.1', false)).toBe('Chrome')
+    expect(deviceVia(ios + 'Mobile/15E148', true)).toBe('Home Screen')
+    expect(deviceVia('Mozilla/5.0 (Macintosh) Chrome/130 Safari/537.36 Edg/130', false)).toBe('Edge')
+    expect(deviceVia('Mozilla/5.0 (Macintosh) Safari/605', true)).toBe('Dock')
   })
   it('reads the cookie', () => expect(cookieToken(`a=1; ${COOKIE}=abc`)).toBe('abc'))
 })

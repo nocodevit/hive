@@ -16,7 +16,8 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import type { OpenPermission, OpenQuestion } from './questions'
 import type { IncomingMessage, ServerResponse } from 'http'
 
-export interface RemoteDevice { id: string; name: string; hash: string; pairedAt: number; lastSeen: number }
+/** `via`: the browser or app it opens the page with; each keeps its own pairing. */
+export interface RemoteDevice { id: string; name: string; via?: string; hash: string; pairedAt: number; lastSeen: number }
 export interface RemoteViewSettings { enabled: boolean; replies: boolean; devices: RemoteDevice[] }
 export interface ViewAgent {
   agentId: string; agent: string; project: string; role: string
@@ -160,6 +161,16 @@ export function deviceName(ua: string): string {
   return 'Device'
 }
 
+/** What the page is open in: the Home Screen / Dock app says so itself, a browser is read from its user agent. */
+export function deviceVia(ua: string, app: boolean): string {
+  if (app) return /iPhone|iPad|Android/.test(ua) ? 'Home Screen' : /Macintosh/.test(ua) ? 'Dock' : 'App'
+  if (/Edg/.test(ua)) return 'Edge'
+  if (/CriOS|Chrome/.test(ua)) return 'Chrome'
+  if (/FxiOS|Firefox/.test(ua)) return 'Firefox'
+  if (/Safari/.test(ua)) return 'Safari'
+  return ''
+}
+
 /** Pairing codes and paired devices. A code works once, for 5 minutes, and dies after 5 wrong tries. */
 export function createPairing(file: string, now: () => number = Date.now) {
   let code: { value: string; expires: number; tries: number } | null = null
@@ -170,26 +181,30 @@ export function createPairing(file: string, now: () => number = Date.now) {
       return { code: code.value, expires: code.expires }
     },
     cancel() { code = null },
-    redeem(input: string, ua: string): { ok: true; token: string } | { ok: false; error: 'no_code' | 'wrong_code' } {
+    /** `had`: the cookie this browser already holds; a paired browser that pairs again keeps its one record. */
+    redeem(input: string, ua: string, had = '', app = false): { ok: true; token: string } | { ok: false; error: 'no_code' | 'wrong_code' } {
       if (!code || now() > code.expires) { code = null; return { ok: false, error: 'no_code' } }
       if (!same(sha(input.replace(/\D/g, '')), sha(code.value))) {
         if (++code.tries >= MAX_TRIES) code = null
         return { ok: false, error: 'wrong_code' }
       }
       code = null
-      const token = randomBytes(32).toString('hex')
       const s = load()
-      s.devices.push({ id: randomBytes(6).toString('hex'), name: deviceName(ua), hash: sha(token), pairedAt: now(), lastSeen: now() })
+      const via = deviceVia(ua, app)
+      const old = had && s.devices.find(d => same(d.hash, sha(had)))
+      const token = old ? had : randomBytes(32).toString('hex')
+      if (old) Object.assign(old, { via, pairedAt: now(), lastSeen: now() })
+      else s.devices.push({ id: randomBytes(6).toString('hex'), name: deviceName(ua), via, hash: sha(token), pairedAt: now(), lastSeen: now() })
       writeViewSettings(file, s)
       return { ok: true, token }
     },
-    check(token: string): boolean {
+    check(token: string, ua = '', app = false): boolean {
       if (!token) return false
       const s = load()
       const h = sha(token)
       const d = s.devices.find(x => same(x.hash, h))
       if (!d) return false
-      if (now() - d.lastSeen > 60_000) { d.lastSeen = now(); writeViewSettings(file, s) }
+      if (now() - d.lastSeen > 60_000 || d.via === undefined) { d.lastSeen = now(); d.via = deviceVia(ua, app); writeViewSettings(file, s) }
       return true
     },
     /** The owner's own name for a device ("Kim's iPhone"); empty keeps the old one. */
@@ -252,6 +267,7 @@ export function createViewHandler(deps: HandlerDeps) {
       if (!deps.hosts().includes(host)) return json(403, { ok: false, error: 'bad_host' })
       const url = new URL(req.url || '/', 'http://view.local')
       const path = url.pathname
+      const ua = String(req.headers['user-agent'] || ''), app = req.headers['x-hive-app'] === '1'
 
       if (path === '/api/pair' || path === '/api/send' || path === '/api/answer' || path === '/api/permit' || path === '/api/approve' || path === '/api/card' || path === '/api/reopen' || path === '/api/todo' || path === '/api/compact' || path === '/api/handoff' || path === '/api/note' || path === '/api/update') {
         if (req.method !== 'POST') return json(405, { ok: false, error: 'method' })
@@ -259,7 +275,7 @@ export function createViewHandler(deps: HandlerDeps) {
         const origin = req.headers.origin || ''
         if (origin !== `https://${host}` && origin !== `http://${host}`) return json(403, { ok: false, error: 'bad_origin' })
         if (path !== '/api/pair') {
-          if (!deps.pairing.check(cookieToken(req.headers.cookie))) return json(401, { ok: false, error: 'not_paired' })
+          if (!deps.pairing.check(cookieToken(req.headers.cookie), ua, app)) return json(401, { ok: false, error: 'not_paired' })
           if (!deps.replies()) return json(403, { ok: false, error: 'replies_off' })
         }
         let raw = ''
@@ -347,7 +363,7 @@ export function createViewHandler(deps: HandlerDeps) {
           if (r.ok) { sent.push(id); if (sent.length > 200) sent.shift() }
           return json(r.ok ? 200 : 409, r)
         }
-        const r = deps.pairing.redeem(String(body?.code ?? ''), String(req.headers['user-agent'] || ''))
+        const r = deps.pairing.redeem(String(body?.code ?? ''), ua, cookieToken(req.headers.cookie), app)
         if (!r.ok) return json(401, r)
         deps.onPaired?.()
         const secure = origin.startsWith('https:') ? '; Secure' : ''
@@ -356,7 +372,7 @@ export function createViewHandler(deps: HandlerDeps) {
 
       if (req.method !== 'GET') return json(405, { ok: false, error: 'method' })
       if (path.startsWith('/api/')) {
-        if (!deps.pairing.check(cookieToken(req.headers.cookie))) return json(401, { ok: false, error: 'not_paired' })
+        if (!deps.pairing.check(cookieToken(req.headers.cookie), ua, app)) return json(401, { ok: false, error: 'not_paired' })
         if (path === '/api/agents') return json(200, { ok: true, agents: deps.source.agents(), approvals: deps.source.approvals(), closed: deps.source.closed(), replies: deps.replies(), machine: deps.machine || 'Mac', hive: deps.source.hive() })
         if (path === '/api/todos') return json(200, { ok: true, todos: deps.source.todos() })
         if (path === '/api/chat') {

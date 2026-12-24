@@ -407,6 +407,17 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await hive.getByLabel('Device name').press('Enter')
   await expect(hive.getByRole('button', { name: 'Remove My phone' })).toBeVisible()
 
+  // Scanning again in the same browser: the code closes, the list keeps one row and its name.
+  await hive.getByRole('button', { name: 'Pair a device' }).click()
+  const again = (await hive.getByLabel('Pairing code value').innerText()).replace(/\D/g, '')
+  await phone.goto('about:blank')
+  await phone.goto(`${BASE}/#pair=${again}`)
+  await expect(phone.getByRole('banner')).toContainText('Controlling', { timeout: 15000 })
+  await expect(hive.getByRole('img', { name: 'Pairing QR code' })).toBeHidden()
+  await expect(hive.getByRole('button', { name: /^Remove / })).toHaveCount(1)
+  await expect(hive.getByText(/My phone · (Chrome|Safari) · paired/)).toBeVisible()
+  if (process.env.RV_SHOTS) await hive.screenshot({ path: join(process.env.RV_SHOTS, 'devices.png') })
+
   await hive.getByRole('button', { name: /^Remove / }).click()
   await expect(phone.getByText('Pair with Hive')).toBeVisible({ timeout: 10000 })
   await sw.click()

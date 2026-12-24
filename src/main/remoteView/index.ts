@@ -29,7 +29,7 @@ export interface RemoteViewState {
   replies: boolean
   url: string
   error: string
-  devices: { id: string; name: string; pairedAt: number; lastSeen: number }[]
+  devices: { id: string; name: string; via?: string; pairedAt: number; lastSeen: number }[]
 }
 
 export function createRemoteView(deps: { dataDir: string; source: ViewSource; onChange(): void; /** Off in tests: no real `tailscale serve`. */ tailscale: boolean; machine?: string }) {
@@ -43,7 +43,7 @@ export function createRemoteView(deps: { dataDir: string; source: ViewSource; on
   const state = (): RemoteViewState => {
     const s = readViewSettings(file)
     const url = !server ? '' : deps.tailscale ? (host ? `https://${host}` : '') : `http://${local}`
-    return { enabled: s.enabled, replies: s.replies, url, error, devices: s.devices.map(({ id, name, pairedAt, lastSeen }) => ({ id, name, pairedAt, lastSeen })) }
+    return { enabled: s.enabled, replies: s.replies, url, error, devices: s.devices.map(({ id, name, via, pairedAt, lastSeen }) => ({ id, name, via, pairedAt, lastSeen })) }
   }
   const handler = createViewHandler({
     hosts: () => (deps.tailscale ? (host ? [host] : []) : [local]),

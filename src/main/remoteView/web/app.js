@@ -37,8 +37,10 @@
   }
   const keepDrafts = () => { try { localStorage.setItem('hive-drafts', JSON.stringify(drafts)) } catch { /* private mode */ } }
 
+  // Hive's device list shows whether this is the Home Screen / Dock app or a browser.
+  const inApp = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches ? { 'X-Hive-App': '1' } : {}
   const get = async path => {
-    const r = await fetch(path, { credentials: 'same-origin', signal: AbortSignal.timeout(10000) })
+    const r = await fetch(path, { credentials: 'same-origin', headers: inApp, signal: AbortSignal.timeout(10000) })
     if (r.status === 401) { const e = new Error('not_paired'); e.code = 401; throw e }
     if (r.status === 404) { const e = new Error('gone'); e.code = 404; throw e }
     if (!r.ok) throw new Error('http ' + r.status)
@@ -65,7 +67,7 @@
   // POST to Hive; resolves to '' when done, null when unpaired, else the text to show.
   async function post(path, payload, ms) {
     try {
-      const r = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(ms || 10000) })
+      const r = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...inApp }, body: JSON.stringify(payload), signal: AbortSignal.timeout(ms || 10000) })
       if (r.status === 401) { showPair(); return null }
       const j = await r.json().catch(() => ({}))
       return r.ok ? '' : WHY[j.error] || j.error || 'Not sent. Try again.'
@@ -99,7 +101,7 @@
   }
   async function pair(code) {
     let r
-    try { r = await fetch('/api/pair', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) }) } catch { return showPair('Cannot reach Hive. Try again.') }
+    try { r = await fetch('/api/pair', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...inApp }, body: JSON.stringify({ code }) }) } catch { return showPair('Cannot reach Hive. Try again.') }
     if (r.ok) return start()
     const j = await r.json().catch(() => ({}))
     showPair(j.error === 'no_code' ? 'This code has expired. Make a new one in Hive.' : 'Wrong code.')
@@ -662,7 +664,7 @@
     if (!await sure({ title: 'Update Hive' + to + '?', body: 'Hive on ' + (machine || 'the Mac') + ' installs the newest version, restarts by itself and reopens the chats that were open.', ok: 'Update' })) return
     updating = true; paintHive()
     try {
-      const r = await fetch('/api/update', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(900000) })
+      const r = await fetch('/api/update', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...inApp }, body: '{}', signal: AbortSignal.timeout(900000) })
       if (r.status === 401) return showPair()
       const j = await r.json().catch(() => ({}))
       if (!r.ok) say('Not updated: ' + (WHY[j.error] || j.error || 'try again'))
