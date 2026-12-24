@@ -7,6 +7,15 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.49.1] — 2026-12-24
+
+##### Sign in to Claude again
+
+- **Sign out of Claude…** is in the chat's ⋮ menu. After you confirm, Hive signs out and opens its sign-in dialog at once. Use it when your Claude login has expired, or to switch account. All agents on this Mac share the login.
+- **Restart session** appears once you are signed in, so the chat uses the new login. The conversation stays.
+
+---
+
 ## [2.49.0] — 2026-12-19
 
 ##### Remote View
