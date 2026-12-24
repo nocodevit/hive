@@ -3038,6 +3038,11 @@ app.whenReady().then(() => {
     })
   })
 
+  ipcMain.handle('auth:logout', () => new Promise<{ ok: boolean; error?: string }>(resolve => {
+    execFile(claudeBin(), ['auth', 'logout'], { timeout: 20_000, env: process.env }, (err, _out, stderr) =>
+      resolve(err ? { ok: false, error: stderr.trim() || err.message } : { ok: true }))
+  }))
+
   // Write a pasted authorization code to the live `claude auth login` child's
   // stdin. `claude auth login` normally finishes via a localhost browser
   // redirect, but when that callback can't be reached it prompts for a pasted

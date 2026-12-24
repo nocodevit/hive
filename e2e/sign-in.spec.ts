@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'os'
 import { execSync } from 'child_process'
 
-// Sign in to Claude again from a chat's menu (fake claude: no browser, no real login).
+// Sign out of Claude from a chat's menu, then in again (fake claude: no browser, no real login).
 const PROJECT = join(__dirname, '..')
 let app: ElectronApplication, hive: Page, root: string
 const runs = () => (existsSync(join(root, 'runs')) ? readFileSync(join(root, 'runs'), 'utf-8') : '')
@@ -18,6 +18,7 @@ test.beforeAll(async () => {
   writeFileSync(fake, `#!${process.execPath}
 const fs = require('fs'), args = process.argv.slice(2).join(' ')
 fs.appendFileSync(${JSON.stringify(join(root, 'runs'))}, args + '\\n')
+if (args.startsWith('auth logout')) process.exit(0)
 if (args.startsWith('auth login')) {
   process.stdout.write('Paste code here if prompted > ')
   process.stdin.once('data', d => process.exit(String(d).trim() === 'good' ? 0 : 1))
@@ -47,7 +48,7 @@ test.afterAll(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-test('⋮ → Sign in to Claude: a wrong code fails, Retry works, then the session restarts', async () => {
+test('⋮ → Sign out of Claude: confirm, then the sign-in dialog; a wrong code fails, Retry works, then the session restarts', async () => {
   await hive.getByRole('button', { name: 'Expand Live' }).click()
   await hive.getByText('Missy', { exact: true }).first().click()
   await hive.getByRole('button', { name: /Start new/ }).click()
@@ -55,7 +56,16 @@ test('⋮ → Sign in to Claude: a wrong code fails, Retry works, then the sessi
   await box.fill('hello'); await box.press('Enter')
   await expect.poll(() => existsSync(join(root, 'got'))).toBe(true)
   await hive.getByRole('button', { name: 'More session actions' }).click()
-  await hive.getByText('Sign in to Claude…').click()
+  await hive.getByText('Sign out of Claude…').click()
+  await hive.getByRole('button', { name: 'Cancel' }).click()
+  expect(runs()).not.toContain('auth logout')
+  await hive.getByRole('button', { name: 'More session actions' }).click()
+  if (process.env.RV_SHOTS) await hive.screenshot({ path: join(process.env.RV_SHOTS, 'signout-menu.png') })
+  await hive.getByText('Sign out of Claude…').click()
+  await hive.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(hive.getByText('🔒 Sign in to Claude')).toBeVisible()
+  expect(runs()).toContain('auth logout')
+  await hive.getByRole('button', { name: 'Sign in →' }).click()
   const code = hive.getByPlaceholder(/Paste the code from your browser/)
   await expect(code).toBeVisible()
   expect(runs()).toContain('auth login')

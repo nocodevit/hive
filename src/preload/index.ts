@@ -118,6 +118,7 @@ const api = {
   },
   auth: {
     login: () => ipcRenderer.invoke('auth:login') as Promise<{ ok: boolean; code: number; error?: string }>,
+    logout: () => ipcRenderer.invoke('auth:logout') as Promise<{ ok: boolean; error?: string }>,
     cancel: () => ipcRenderer.invoke('auth:cancel') as Promise<{ ok: boolean }>,
     submitCode: (code: string) => ipcRenderer.invoke('auth:submitCode', { code }) as Promise<{ ok: boolean; error?: string }>,
     onOutput: (cb: (payload: { kind: 'stdout' | 'stderr'; text: string }) => void) => {

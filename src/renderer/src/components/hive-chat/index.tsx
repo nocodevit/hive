@@ -11,6 +11,7 @@ import { autoSendStep, AUTO_SEND_IDLE, useAutoSendPrefs, setAutoSendPrefs, type 
 import { computeGrainBar, parseContextSize, selectCtxNagTier, selectCompactBtnTier } from './progress-bar'
 import { ctxPctFromPrev, restartResumeMode } from './bulkRestart'
 import { expectsPasteCode } from './authPrompt'
+import { confirmDialog } from '../ConfirmDialog'
 import { TimelineRow, ThinkingSpinner, HiveChatPausedContext, AskUserQuestionContext, SignInContext, classifyResultError, dismissActionForAuthState } from './renderers'
 import { flattenHistoricalEvents } from './flatten'
 import { isCompactSummaryEvent, extractCompactSummaryHint } from './compact-summary'
@@ -1574,6 +1575,20 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
     }
   }
 
+  const signOut = async () => {
+    if (!await confirmDialog({
+      title: 'Sign out of Claude?',
+      message: 'All agents on this Mac use this login. They stop working until you sign in again.',
+      confirmLabel: 'Sign out'
+    })) return
+    const r = await window.api.auth.logout().catch(e => ({ ok: false, error: String(e) }))
+    if (!r.ok) addEntry({ kind: 'system', text: `Sign out failed: ${r.error || 'unknown'}` })
+    // Straight to the sign-in dialog, also when the old login was already gone.
+    setAuthOutput('')
+    setAuthError(null)
+    setAuthState('needed')
+  }
+
   const startAuthLogin = async () => {
     setAuthState('in-progress')
     setAuthOutput('')
@@ -2451,7 +2466,7 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
                 }
               }}
               onResume={restartSession}
-              onSignIn={startAuthLogin}
+              onSignOut={signOut}
               onNewSession={startNewSession}
               onRemoteControl={async () => {
                 const res = await window.api.chat.startRemoteControl(id)
@@ -4180,7 +4195,7 @@ export function CrushTooltip({ text, children, side = 'top', block = false }: {
  * (Fork, Resume, Remote Control, Close).
  */
 function ActionToolbar({
-  usedTokens, contextSize, onCompact, compacting, onFork, onResume, onNewSession, onRemoteControl, onSignIn, onClose, onHandoff, sessionActive,
+  usedTokens, contextSize, onCompact, compacting, onFork, onResume, onNewSession, onRemoteControl, onSignOut, onClose, onHandoff, sessionActive,
   modelKnown, onViewContext, leading, trailing, onSwitchModel
 }: {
   onSwitchModel?: () => void
@@ -4194,7 +4209,7 @@ function ActionToolbar({
   onResume: () => void
   onNewSession: () => void
   onRemoteControl: () => void
-  onSignIn: () => void
+  onSignOut: () => void
   onClose: () => void
   onHandoff: () => void
   sessionActive: boolean
@@ -4326,7 +4341,7 @@ function ActionToolbar({
               <MenuItem icon="↻" label="Restart Session" desc="kill + resume" onClick={() => { setMenuOpen(false); onResume() }} hover="Kill the live --print child and immediately re-spawn with --resume <sid>. Same session id, same jsonl. Auto-compacts first if context > 50%. Useful for hard-refresh; not a no-op." />
               <MenuItem icon="✦" label="Start New Session" desc="clean slate, no memory" onClick={() => { setMenuOpen(false); onNewSession() }} />
               <MenuItem icon="⌽" label="Remote Control" desc="/remote-control" onClick={() => { setMenuOpen(false); onRemoteControl() }} />
-              <MenuItem icon="🔑" label="Sign in to Claude…" desc="opens your browser" onClick={() => { setMenuOpen(false); onSignIn() }} hover="Sign in again when your Claude login expired, or to switch account. All agents use the same login." />
+              <MenuItem icon="🔑" label="Sign out of Claude…" desc="then sign in again" onClick={() => { setMenuOpen(false); onSignOut() }} hover="Sign out, then sign in again: when your Claude login expired, or to switch account. All agents use the same login." />
               <div style={{ height: 1, background: CRUSH.Charcoal, margin: '3px 0' }} />
               <MenuItem icon="✕" label="Close Session" desc="stop --print" onClick={() => { setMenuOpen(false); onClose() }} danger />
             </div>
