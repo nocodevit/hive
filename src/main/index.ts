@@ -3015,6 +3015,8 @@ app.whenReady().then(() => {
         env: process.env,
         stdio: ['pipe', 'pipe', 'pipe']
       })
+      // One sign-in at a time: a newer one replaces one left waiting in another chat.
+      authChild?.kill('SIGTERM')
       authChild = child
       // Dedupe browser-opens: claude prints the sign-in URL on stdout AND
       // stderr (and across chunks), so without this the browser opened twice.
@@ -3031,8 +3033,8 @@ app.whenReady().then(() => {
       }
       child.stdout.on('data', (c: Buffer) => broadcastAuth('stdout', c.toString('utf-8')))
       child.stderr.on('data', (c: Buffer) => broadcastAuth('stderr', c.toString('utf-8')))
-      child.on('error', (err) => { authChild = null; resolve({ ok: false, code: -1, error: err.message }) })
-      child.on('exit', (code) => { authChild = null; resolve({ ok: code === 0, code: code ?? -1 }) })
+      child.on('error', (err) => { if (authChild === child) authChild = null; resolve({ ok: false, code: -1, error: err.message }) })
+      child.on('exit', (code) => { if (authChild === child) authChild = null; resolve({ ok: code === 0, code: code ?? -1 }) })
     })
   })
 

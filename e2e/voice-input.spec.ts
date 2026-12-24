@@ -383,7 +383,8 @@ test('🌿 Botanic skin: Send is a round succulent — off when empty, spins as 
     return a.top >= b.top && a.bottom <= b.bottom && a.left >= b.left && a.right <= b.right
   })
   expect(inside).toBe(true)
-  await expect.poll(() => send.evaluate(el => { const i = el.querySelector('img')!; return i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().width === el.getBoundingClientRect().width })).toBe(true)
+  // Its own size: it turns under the pointer, which widens its bounding box.
+  await expect.poll(() => send.evaluate((el: HTMLElement) => { const i = el.querySelector('img')!; return i.complete && i.naturalWidth > 0 && i.offsetWidth === el.offsetWidth })).toBe(true)
   await input.locator('xpath=ancestor::div[3]').screenshot({ path: test.info().outputPath('succulent-idle.png') })
   await send.click()
   await expect.poll(() => send.evaluate(el => el.classList.contains('spin'))).toBe(true)

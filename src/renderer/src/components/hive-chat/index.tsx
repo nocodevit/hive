@@ -1566,6 +1566,14 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
     // session button panel off `exited !== null`.
   }
 
+  const restartSession = async () => {
+    const res = await window.api.chat.resumeSmart(id).catch(e => ({ ok: false as const, error: String(e) }))
+    if (!('ok' in res) || !res.ok) {
+      const err = (res as any).error || 'unknown'
+      addEntry({ kind: 'system', text: `Resume failed: ${err}` })
+    }
+  }
+
   const startAuthLogin = async () => {
     setAuthState('in-progress')
     setAuthOutput('')
@@ -2442,13 +2450,8 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
                   addEntry({ kind: 'system', text: `Fork failed: ${err}` })
                 }
               }}
-              onResume={async () => {
-                const res = await window.api.chat.resumeSmart(id).catch(e => ({ ok: false as const, error: String(e) }))
-                if (!('ok' in res) || !res.ok) {
-                  const err = (res as any).error || 'unknown'
-                  addEntry({ kind: 'system', text: `Resume failed: ${err}` })
-                }
-              }}
+              onResume={restartSession}
+              onSignIn={startAuthLogin}
               onNewSession={startNewSession}
               onRemoteControl={async () => {
                 const res = await window.api.chat.startRemoteControl(id)
@@ -2659,8 +2662,9 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
             )}
             {authState === 'success' && (
               <div style={{ color: CRUSH.Ash, fontSize: baseFontSize, marginBottom: 16, lineHeight: 1.5 }}>
-                You're signed in. Click <strong style={{ color: CRUSH.Bok }}>Resume</strong> on
-                the session below to retry, or close this dialog.
+                {exited !== null ? "You're signed in. Resume the session below to go on."
+                  : sessionId ? "You're signed in. Restart the session so this chat uses the new login. The conversation stays."
+                  : "You're signed in."}
               </div>
             )}
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
@@ -2705,11 +2709,20 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
                 </>
               )}
               {authState === 'success' && (
-                <button onClick={() => setAuthState('idle')} style={{
-                  background: CRUSH.Bok, border: 'none',
-                  color: CRUSH.Pepper, padding: '8px 18px', borderRadius: 10,
-                  fontFamily: FONT_MONO, fontSize: 12, fontWeight: 700, cursor: 'pointer'
-                }}>Done</button>
+                <>
+                  {exited === null && sessionId && (
+                    <button onClick={() => { setAuthState('idle'); void restartSession() }} style={{
+                      background: 'transparent', border: `1px solid ${CRUSH.Charcoal}`,
+                      color: CRUSH.Ash, padding: '8px 14px', borderRadius: 10,
+                      fontFamily: FONT_MONO, fontSize: 12, cursor: 'pointer'
+                    }}>Restart session</button>
+                  )}
+                  <button onClick={() => setAuthState('idle')} style={{
+                    background: CRUSH.Bok, border: 'none',
+                    color: CRUSH.Pepper, padding: '8px 18px', borderRadius: 10,
+                    fontFamily: FONT_MONO, fontSize: 12, fontWeight: 700, cursor: 'pointer'
+                  }}>Done</button>
+                </>
               )}
             </div>
           </div>
@@ -4167,7 +4180,7 @@ export function CrushTooltip({ text, children, side = 'top', block = false }: {
  * (Fork, Resume, Remote Control, Close).
  */
 function ActionToolbar({
-  usedTokens, contextSize, onCompact, compacting, onFork, onResume, onNewSession, onRemoteControl, onClose, onHandoff, sessionActive,
+  usedTokens, contextSize, onCompact, compacting, onFork, onResume, onNewSession, onRemoteControl, onSignIn, onClose, onHandoff, sessionActive,
   modelKnown, onViewContext, leading, trailing, onSwitchModel
 }: {
   onSwitchModel?: () => void
@@ -4181,6 +4194,7 @@ function ActionToolbar({
   onResume: () => void
   onNewSession: () => void
   onRemoteControl: () => void
+  onSignIn: () => void
   onClose: () => void
   onHandoff: () => void
   sessionActive: boolean
@@ -4312,6 +4326,7 @@ function ActionToolbar({
               <MenuItem icon="↻" label="Restart Session" desc="kill + resume" onClick={() => { setMenuOpen(false); onResume() }} hover="Kill the live --print child and immediately re-spawn with --resume <sid>. Same session id, same jsonl. Auto-compacts first if context > 50%. Useful for hard-refresh; not a no-op." />
               <MenuItem icon="✦" label="Start New Session" desc="clean slate, no memory" onClick={() => { setMenuOpen(false); onNewSession() }} />
               <MenuItem icon="⌽" label="Remote Control" desc="/remote-control" onClick={() => { setMenuOpen(false); onRemoteControl() }} />
+              <MenuItem icon="🔑" label="Sign in to Claude…" desc="opens your browser" onClick={() => { setMenuOpen(false); onSignIn() }} hover="Sign in again when your Claude login expired, or to switch account. All agents use the same login." />
               <div style={{ height: 1, background: CRUSH.Charcoal, margin: '3px 0' }} />
               <MenuItem icon="✕" label="Close Session" desc="stop --print" onClick={() => { setMenuOpen(false); onClose() }} danger />
             </div>
