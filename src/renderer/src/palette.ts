@@ -10,7 +10,7 @@
 // No renderer code has to know about the specific hue values — everything
 // downstream reads through the semantic CSS vars.
 
-export const PALETTES = ['neon-purple', 'tech-blue', 'future-pink', 'botanic', 'halloween'] as const
+export const PALETTES = ['neon-purple', 'tech-blue', 'future-pink', 'botanic', 'halloween', 'christmas', 'new-year'] as const
 export type Palette = (typeof PALETTES)[number]
 
 // v2.9.0: Style is orthogonal to Palette. Accent = the calm shipping look
@@ -57,42 +57,62 @@ const PALETTE_STORAGE_KEY = 'hive:palette'
 export function loadPalette(now = new Date()): Palette {
   const saved = localStorage.getItem(PALETTE_STORAGE_KEY)
   const p = isPalette(saved) ? saved : 'neon-purple'
-  // Out of season the limited skin hands back what the owner had before it.
-  if (p === 'halloween' && !isHalloweenSeason(now)) {
-    const before = localStorage.getItem(HALLOWEEN_BEFORE_KEY)
-    const back = isPalette(before) && before !== 'halloween' ? before : 'neon-purple'
+  // Out of season a limited skin hands back what the owner had before it.
+  if (isLimited(p) && !inSeason(p, now)) {
+    const before = localStorage.getItem(beforeKey(p))
+    const back = isPalette(before) && !isLimited(before) ? before : 'neon-purple'
     localStorage.setItem(PALETTE_STORAGE_KEY, back)
     return back
   }
   return p
 }
 
-// ── 🎃 Halloween: a limited skin, Oct 24 – Nov 2 ─────────────────────
-const HALLOWEEN_BEFORE_KEY = 'hive:palette-before-halloween'
+// ── Limited skins: each has a season, first and last day included ─────
+export type LimitedPalette = 'halloween' | 'christmas' | 'new-year'
+/** [month, day], months from 1. Seasons never overlap. */
+export const SEASONS: Record<LimitedPalette, { from: [number, number]; to: [number, number]; badge: string; until: string }> = {
+  halloween: { from: [10, 24], to: [11, 2], badge: '🎃 HALLOWEEN', until: 'Nov 2' },
+  christmas: { from: [12, 20], to: [12, 29], badge: '🎄 CHRISTMAS', until: 'Dec 29' },
+  'new-year': { from: [12, 30], to: [1, 5], badge: '🎆 NEW YEAR', until: 'Jan 5' }
+}
+const beforeKey = (p: LimitedPalette) => `hive:palette-before-${p}`
 
-export function isHalloweenSeason(now = new Date()): boolean {
-  const m = now.getMonth(), d = now.getDate()
-  return (m === 9 && d >= 24) || (m === 10 && d <= 2)
+export function isLimited(p: Palette): p is LimitedPalette {
+  return p in SEASONS
 }
 
-/** Palettes the picker offers today (the limited skin only in season). */
+export function inSeason(p: LimitedPalette, now = new Date()): boolean {
+  const day = (now.getMonth() + 1) * 100 + now.getDate()
+  const [from, to] = [SEASONS[p].from, SEASONS[p].to].map(([m, d]) => m * 100 + d)
+  return from <= to ? day >= from && day <= to : day >= from || day <= to
+}
+
+const seasonNow = (now: Date) => (Object.keys(SEASONS) as LimitedPalette[]).find(p => inSeason(p, now))
+
+/** The year a New Year skin is about: 2027 from Dec 30, 2026 on. */
+export function newYearOf(now = new Date()): number {
+  return now.getFullYear() + (now.getMonth() === 11 ? 1 : 0)
+}
+
+/** Palettes the picker offers today (a limited skin only in its season). */
 export function availablePalettes(now = new Date()): Palette[] {
-  return PALETTES.filter(p => p !== 'halloween' || isHalloweenSeason(now))
+  return PALETTES.filter(p => !isLimited(p) || inSeason(p, now))
 }
 
 /**
- * Once per season, the first launch in season switches to Halloween and
+ * Once per season, the first launch in season switches to the limited skin and
  * remembers the palette it replaced. After that the owner's choice stands —
  * Settings › Theme palette switches back to anything.
  */
-export function halloweenTakeover(current: Palette, now = new Date()): Palette {
-  if (!isHalloweenSeason(now)) return current
-  const key = `hive:halloween-${now.getFullYear()}`
+export function seasonTakeover(current: Palette, now = new Date()): Palette {
+  const p = seasonNow(now)
+  if (!p) return current
+  const key = `hive:${p}-${p === 'new-year' ? newYearOf(now) : now.getFullYear()}`
   if (localStorage.getItem(key)) return current
   localStorage.setItem(key, '1')
-  if (current === 'halloween') return current
-  localStorage.setItem(HALLOWEEN_BEFORE_KEY, current)
-  return 'halloween'
+  if (current === p) return current
+  localStorage.setItem(beforeKey(p), current)
+  return p
 }
 
 // ── 🌿 Botanic: put on once for everyone (owner, 11-04) ──────────────
@@ -100,10 +120,10 @@ const BOTANIC_KEY = 'hive:botanic-takeover'
 
 /**
  * The first launch of this version switches to Botanic, once. After that the
- * owner's choice stands. Waits while Halloween is in season.
+ * owner's choice stands. Waits while a limited skin is in season.
  */
 export function botanicTakeover(current: Palette, now = new Date()): Palette {
-  if (isHalloweenSeason(now) || localStorage.getItem(BOTANIC_KEY)) return current
+  if (seasonNow(now) || localStorage.getItem(BOTANIC_KEY)) return current
   localStorage.setItem(BOTANIC_KEY, '1')
   return 'botanic'
 }
@@ -186,5 +206,17 @@ export const PALETTE_META: Record<Palette, PaletteMeta> = {
     name: '🎃 Halloween',
     swatch: '#ffb020',
     tagline: 'Limited · gold pumpkin + night violet · ghosts & spiders · until Nov 2',
+  },
+  christmas: {
+    id: 'christmas',
+    name: '🎄 Christmas',
+    swatch: '#2f7d5b',
+    tagline: 'Limited · pine night + candle gold · snow, fairy lights, a gift to send · until Dec 29',
+  },
+  'new-year': {
+    id: 'new-year',
+    name: '🎆 New Year',
+    swatch: '#e8c983',
+    tagline: 'Limited · midnight blue + champagne · countdown, fireworks at midnight · until Jan 5',
   },
 }

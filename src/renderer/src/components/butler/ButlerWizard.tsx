@@ -4,7 +4,7 @@ import { ButlerSettings } from '../ButlerSettings'
 import { FeishuConnection } from '../FeishuConnection'
 import { FeishuAgentQuick } from './FeishuAgent'
 import { CalendarConnect } from './CalendarSettings'
-import { PALETTES, PALETTE_META, STYLES, STYLE_META, type Palette, type Style } from '../../palette'
+import { availablePalettes, PALETTE_META, STYLES, STYLE_META, type Palette, type Style } from '../../palette'
 import { SETUP_STEPS, groupStarts, type SetupMark } from '../../lib/butler-setup'
 import { WizardEmail } from './WizardEmail'
 import { DailyRoutine } from './DailyRoutine'
@@ -126,7 +126,7 @@ export function ButlerWizard(p: Props) {
   else if (step.id === 'theme') body = (
     <>
       <div className="grid grid-cols-3 gap-2">
-        {PALETTES.map(id => (
+        {availablePalettes().map(id => (
           <button key={id} onClick={() => p.onPalette(id)} aria-pressed={p.palette === id}
             className={`p-2.5 rounded-xl border-2 text-left cursor-pointer bg-bg-primary ${p.palette === id ? 'border-accent' : 'border-transparent'}`}>
             <span className="block h-9 rounded-lg mb-1.5" style={{ background: PALETTE_META[id].swatch }} />

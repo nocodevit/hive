@@ -1,17 +1,3 @@
-import { useEffect, useState } from 'react'
-
-/** True while the 🎃 Halloween skin is on (follows the html data-palette attribute). */
-export function useHalloween(): boolean {
-  const read = () => document.documentElement.dataset.palette === 'halloween'
-  const [on, setOn] = useState(read)
-  useEffect(() => {
-    const mo = new MutationObserver(() => setOn(read()))
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-palette'] })
-    return () => mo.disconnect()
-  }, [])
-  return on
-}
-
 const CSS = `
 .hps { position: relative; flex-shrink: 0; width: 34px; height: 34px; padding: 0; border: none; background: transparent; cursor: pointer }
 .hps:disabled { cursor: default }

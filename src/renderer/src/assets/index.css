@@ -283,6 +283,62 @@
     color-scheme: dark;
   }
 
+  /* ---------- 🎄 Christmas (limited, Dec 20 – 29): pine night in both themes; candle gold acts, berry red only decorates ---------- */
+  [data-palette='christmas'],
+  [data-palette='christmas'][data-theme='light'] {
+    --bg-primary: #0b1a17;
+    --bg-secondary: #11241f;
+    --bg-tertiary: #182f29;
+    --bg-hover: #1f3b33;
+    --bg-active: #28493f;
+    --bg-terminal: #0f211d;
+    --border-default: #2a473e;
+    --border-subtle: #1b332c;
+    --text-primary: #f6f1e4;
+    --text-secondary: #cfdccb;
+    --text-muted: #8ba79a;
+    --text-on-purple: #211603;
+    --accent: #f0c778;
+    --accent-hover: #f8d99b;
+    --accent-subtle: #1f3b33;
+    --accent-muted: #c4505a;
+    --status-working: #74cf9b;
+    --status-waiting: #f0c778;
+    --status-done: #6f8a7f;
+    --status-danger: #ff8a70;
+    --sidebar-bg: #081411;
+    --sidebar-active: #1a352d;
+    color-scheme: dark;
+  }
+
+  /* ---------- 🎆 New Year (limited, Dec 30 – Jan 5): midnight blue in both themes, champagne gold ---------- */
+  [data-palette='new-year'],
+  [data-palette='new-year'][data-theme='light'] {
+    --bg-primary: #0a1024;
+    --bg-secondary: #111933;
+    --bg-tertiary: #182242;
+    --bg-hover: #212d54;
+    --bg-active: #2b3969;
+    --bg-terminal: #0e152c;
+    --border-default: #2b3860;
+    --border-subtle: #1c2647;
+    --text-primary: #f6f2e8;
+    --text-secondary: #cdd3ea;
+    --text-muted: #8c97bd;
+    --text-on-purple: #1c1503;
+    --accent: #e8c983;
+    --accent-hover: #f5dda6;
+    --accent-subtle: #212d54;
+    --accent-muted: #7f8ff0;
+    --status-working: #e8c983;
+    --status-waiting: #8fa2ff;
+    --status-done: #6f7aa0;
+    --status-danger: #ff8478;
+    --sidebar-bg: #070c1c;
+    --sidebar-active: #1c2748;
+    color-scheme: dark;
+  }
+
   [data-palette='future-pink'][data-theme='light'] {
     --bg-primary: #fff5fb;
     --bg-secondary: #ffffff;

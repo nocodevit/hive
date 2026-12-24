@@ -21,12 +21,12 @@ const launch = async () => {
     env: { ...process.env, NODE_ENV: 'test', HEADLESS: '1', HIVE_PORT: '17899', HIVE_DATA_DIR: dataDir, HIVE_BOTANIC: '1' }
   })
   page = await app.firstWindow({ timeout: 60000 })
+  // A day with no limited skin in season: those own the first launch.
+  await page.clock.setSystemTime(new Date('2026-12-01T10:00:00'))
+  await page.reload()
   await page.waitForLoadState('domcontentloaded')
 }
 const palette = () => page.evaluate(() => document.documentElement.dataset.palette ?? 'neon-purple')
-const halloween = (() => { const n = new Date(), m = n.getMonth(), d = n.getDate(); return (m === 9 && d >= 24) || (m === 10 && d <= 2) })()
-
-test.skip(halloween, 'Halloween owns the first launch Oct 24 – Nov 2')
 
 test.beforeAll(async () => {
   execSync('npx electron-vite build', { cwd: PROJECT_ROOT, stdio: 'pipe', timeout: 90000 })

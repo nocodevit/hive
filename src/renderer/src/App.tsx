@@ -47,8 +47,11 @@ import { NoteTag, NOTE_TAG_COLORS } from './noteTag'
 import { NUDGE_MESSAGE, nudgeTargets } from './nudge'
 import { projectListState } from './projectListState'
 import { HalloweenFX } from './components/HalloweenFX'
+import { ChristmasFX } from './components/ChristmasFX'
+import { FairyLights, GoldGarland } from './components/HolidayStrand'
+import { NewYearFX, NewYearBadge } from './components/NewYearFX'
 import { BotanicFX } from './components/BotanicFX'
-import { availablePalettes, halloweenTakeover, botanicTakeover, type Palette, PALETTE_META, loadPalette, applyPalette, STYLES, type Style, STYLE_META, loadStyle, applyStyle } from './palette'
+import { availablePalettes, seasonTakeover, isLimited, SEASONS, botanicTakeover, type Palette, PALETTE_META, loadPalette, applyPalette, STYLES, type Style, STYLE_META, loadStyle, applyStyle } from './palette'
 import { OverviewPage } from './components/OverviewPage'
 import { formatTimeSince } from './timeSince'
 import { ManyAgentsBanner, useRunningAgentCount } from './components/ManyAgentsBanner'
@@ -89,19 +92,32 @@ function ThemeToggle({ theme, onToggle }: { theme: string; onToggle: () => void 
   )
 }
 
+const BADGE_LOOK = {
+  halloween: 'text-[#1a0f00] bg-gradient-to-r from-[#ffb020] to-[#ff8a1f]',
+  christmas: 'text-[#fff6e4] bg-gradient-to-r from-[#b3303c] to-[#8c2230]',
+  'new-year': 'text-[#1c1503] bg-gradient-to-r from-[#f3dca0] to-[#d3a951] tabular-nums'
+}
+
+function paletteToday(): Palette {
+  const p = loadPalette()
+  const s = window.api?.seasonal?.limited ? seasonTakeover(p) : p
+  return window.api?.seasonal?.botanic ? botanicTakeover(s) : s
+}
+
 export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   })
   // v2.6.0: accent-palette overlay. Layered on top of light/dark theme.
   // 'neon-purple' = default (no data-palette attribute), matches historic look.
-  // 🎃 In season, the first launch of this version puts on the Halloween skin (once);
-  // 🌿 out of season, Botanic (once). Settings › Theme palette switches back to anything.
-  const [palette, setPalette] = useState<Palette>(() => {
-    const p = loadPalette()
-    const h = window.api?.seasonal?.halloween ? halloweenTakeover(p) : p
-    return window.api?.seasonal?.botanic ? botanicTakeover(h) : h
-  })
+  // In season, a limited skin (🎃 🎄 🎆) goes on once; 🌿 out of season, Botanic (once).
+  // Settings › Theme palette switches back to anything.
+  const [palette, setPalette] = useState<Palette>(paletteToday)
+  // Hive stays open for days: a season also starts and ends while it runs.
+  useEffect(() => {
+    const t = setInterval(() => setPalette(paletteToday()), 60_000)
+    return () => clearInterval(t)
+  }, [])
   // v2.9.0: visual STYLE (accent | prime), orthogonal to palette.
   // Prime is a full CRT/HUD language swap; accent = shipping look.
   const [style, setStyle] = useState<Style>(() => loadStyle())
@@ -998,18 +1014,22 @@ export default function App() {
   )
 
   return (
-    <div className={`flex flex-col h-screen text-text-primary ${palette === 'botanic' ? '' : 'bg-sidebar-bg'}`}>
+    <div className={`flex flex-col h-screen text-text-primary ${['botanic', 'christmas', 'new-year'].includes(palette) ? '' : 'bg-sidebar-bg'}`}>
       {palette === 'halloween' && <HalloweenFX />}
+      {palette === 'christmas' && <ChristmasFX />}
+      {palette === 'new-year' && <NewYearFX />}
       {palette === 'botanic' && <BotanicFX />}
       {/* Title bar across the window: traffic lights, where you are, Butler (ui-preview-butler.html). */}
       <div className="hive-bar drag-region h-[44px] flex-shrink-0 flex items-center gap-2 pl-[88px] pr-3">
-        {palette === 'halloween' && (
-          <span aria-label="Halloween limited skin" title="Limited skin · until Nov 2 · Settings › Theme palette to switch back"
-            className="no-drag flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide text-[#1a0f00] bg-gradient-to-r from-[#ffb020] to-[#ff8a1f]">🎃 HALLOWEEN</span>
+        {isLimited(palette) && (
+          <span aria-label={`${PALETTE_META[palette].name.slice(3)} limited skin`} title={`Limited skin · until ${SEASONS[palette].until} · Settings › Theme palette to switch back`}
+            className={`no-drag flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${BADGE_LOOK[palette]}`}>{palette === 'new-year' ? <NewYearBadge /> : SEASONS[palette].badge}</span>
         )}
-        <span className="flex-1 min-w-0 truncate text-[12px] font-medium text-text-muted" aria-label="Location">
+        <span className={`${palette === 'christmas' || palette === 'new-year' ? 'max-w-[45%]' : 'flex-1'} min-w-0 truncate text-[12px] font-medium text-text-muted`} aria-label="Location">
           {[selectedProject?.name, selectedAgent?.name].filter(Boolean).join(' / ')}
         </span>
+        {palette === 'christmas' && <FairyLights />}
+        {palette === 'new-year' && <GoldGarland />}
         {butlerButton}
       </div>
       <div className="hive-frame flex flex-1 min-h-0 pr-2.5 pb-2.5">

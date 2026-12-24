@@ -3,8 +3,7 @@ import { CRUSH, CHAT, FONT_MONO, FONT_PROSE, accentTint, redact, configureRedact
 import { VoiceGroup } from './VoiceGroup'
 import { ChatFind } from './ChatFind'
 import { ModelSwitchModal, modelLabel } from './ModelSwitch'
-import { PumpkinSend, useHalloween } from './PumpkinSend'
-import { SucculentSend, useBotanic } from './SucculentSend'
+import { SKIN_SEND, useSkin } from './skin-send'
 import { joinVoiceText } from '../../lib/voice-text'
 import { hookLoopStep, HOOK_LOOP_IDLE, stopHookFeedback, goalCheckLine, GOAL_LOOP_STUCK_AFTER } from '../../../../shared/goal-loop'
 import { autoSendStep, AUTO_SEND_IDLE, useAutoSendPrefs, setAutoSendPrefs, type VoiceEvent } from '../../lib/voice-autosend'
@@ -132,16 +131,15 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
   }, [id])
   // Status-bar state (above + below input)
   const [modelSwitch, setModelSwitch] = useState<{ saved: string | null } | null>(null)
-  // 🎃 Send is a jack-o'-lantern in the Halloween skin, 🌿 a succulent in Botanic; Enter lights it too.
-  const halloween = useHalloween()
-  const botanic = useBotanic()
-  const [pumpkinLit, setPumpkinLit] = useState(false)
-  const pumpkinTimer = useRef<number | null>(null)
-  const lightPumpkin = () => {
-    if (!halloween && !botanic) return
-    if (pumpkinTimer.current !== null) clearTimeout(pumpkinTimer.current)
-    setPumpkinLit(true)
-    pumpkinTimer.current = window.setTimeout(() => { pumpkinTimer.current = null; setPumpkinLit(false) }, botanic ? 950 : 600)
+  // Some skins bring their own Send (🎃 🌿 🎄 🎆); Enter plays it too.
+  const skinSend = SKIN_SEND[useSkin()]
+  const [sendLit, setSendLit] = useState(false)
+  const sendLitTimer = useRef<number | null>(null)
+  const lightSend = () => {
+    if (!skinSend) return
+    if (sendLitTimer.current !== null) clearTimeout(sendLitTimer.current)
+    setSendLit(true)
+    sendLitTimer.current = window.setTimeout(() => { sendLitTimer.current = null; setSendLit(false) }, skinSend.ms)
   }
   const [modelName, setModelName] = useState<string>('')     // "claude-opus-4-7"
   const [contextSize, setContextSize] = useState<string>('') // "1M"
@@ -1812,7 +1810,7 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
         Hidden during compact since the --print child is dead;
         we show a disabled Send glyph instead so the user has
         a visual signal that Enter will be queued, not sent. */}
-    {!compactInProgress && (sending || thinking) && !(halloween && pumpkinLit) && (
+    {!compactInProgress && (sending || thinking) && !(skinSend && sendLit) && (
       <button
         onClick={() => {
           window.api.chat.interrupt(id).catch(() => {})
@@ -1865,13 +1863,10 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
         }}
       >⏳</span>
     )}
-    {!compactInProgress && halloween && (pumpkinLit || !(sending || thinking)) && (
-      <PumpkinSend enabled={!!input.trim() && exited === null} lit={pumpkinLit} onPress={() => { lightPumpkin(); send() }} />
+    {!compactInProgress && skinSend && (sendLit || !(sending || thinking)) && (
+      <skinSend.Send enabled={!!input.trim() && exited === null} lit={sendLit} onPress={() => { lightSend(); send() }} />
     )}
-    {!compactInProgress && botanic && (pumpkinLit || !(sending || thinking)) && (
-      <SucculentSend enabled={!!input.trim() && exited === null} lit={pumpkinLit} onPress={() => { lightPumpkin(); send() }} />
-    )}
-    {!compactInProgress && !(sending || thinking) && !halloween && !botanic && (
+    {!compactInProgress && !(sending || thinking) && !skinSend && (
       <button
         onClick={() => send()}
         disabled={!input.trim() || exited !== null}
@@ -2400,7 +2395,7 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
                 // e.nativeEvent.isComposing is the modern signal; composingRef
                 // is the belt-and-suspenders backup.
                 if (composingRef.current || (e.nativeEvent as any).isComposing) return
-                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (input.trim()) lightPumpkin(); send(); return }
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (input.trim()) lightSend(); send(); return }
                 // ↑/↓ left as native textarea cursor navigation. Recall is
                 // a click-the-↺-icon action on each past UserMessage now.
               }}

@@ -311,7 +311,7 @@ export function SidebarTree(p: SidebarTreeProps) {
         <input type="search" value={query} aria-label="Search projects or agents" placeholder="Search projects or agents"
           onChange={e => setQuery(e.target.value)}
           onKeyDown={e => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }}
-          className="w-full h-8 px-3 pr-7 rounded-[10px] bg-bg-secondary/70 border border-border text-text-primary text-[12.5px] placeholder:text-text-muted focus:outline-none focus:border-accent/40 transition-colors [&::-webkit-search-cancel-button]:hidden" />
+          className="w-full h-8 px-3 pr-7 rounded-[10px] bg-[color-mix(in_srgb,var(--bg-secondary)_70%,transparent)] border border-border text-text-primary text-[12.5px] placeholder:text-text-muted focus:outline-none focus:border-accent/40 transition-colors [&::-webkit-search-cancel-button]:hidden" />
         {query && (
           <button onClick={() => setQuery('')} aria-label="Clear search"
             className="absolute right-2.5 top-[15px] -translate-y-1/2 text-text-muted hover:text-text-primary cursor-pointer">
@@ -355,7 +355,7 @@ export function SidebarTree(p: SidebarTreeProps) {
         {p.children}
       </div>
 
-      <div className="hive-sidebar-foot pt-2 pb-2 border-t border-border/60">
+      <div className="hive-sidebar-foot pt-2 pb-2 border-t border-border">
         <button onClick={p.onSettings} title="App Settings" aria-label="App Settings"
           className="w-full h-8 px-2 rounded-lg flex items-center gap-2.5 text-[13px] font-medium text-text-muted hover:bg-bg-hover hover:text-text-primary cursor-pointer transition-colors">
           <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

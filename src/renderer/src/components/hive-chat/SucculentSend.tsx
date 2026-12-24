@@ -1,17 +1,4 @@
-import { useEffect, useState } from 'react'
 import succulent from '../../assets/botanic/succulent.webp'
-
-/** True while the 🌿 Botanic skin is on (follows the html data-palette attribute). */
-export function useBotanic(): boolean {
-  const read = () => document.documentElement.dataset.palette === 'botanic'
-  const [on, setOn] = useState(read)
-  useEffect(() => {
-    const mo = new MutationObserver(() => setOn(read()))
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-palette'] })
-    return () => mo.disconnect()
-  }, [])
-  return on
-}
 
 // A div, not a <button>: the composer's button styles would squash it into an oval.
 const CSS = `

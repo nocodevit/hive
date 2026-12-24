@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useBotanic } from './hive-chat/SucculentSend'
+import { useSkin } from './hive-chat/skin-send'
 import { backdropLabel, loadBackdrop, nextBackdrop, onBackdrop, saveBackdrop, type BackdropId } from '../lib/botanic-backdrop'
 import { FADE, SOUNDS, fadeCurve, loadSoundPrefs, nextSound, nextStart, saveSoundPrefs, seam, soundLabel, type SoundId, type SoundPrefs } from '../lib/botanic-sound'
 
@@ -165,7 +165,7 @@ export function GardenBackdrop() {
 }
 
 export function BotanicSound() {
-  const botanic = useBotanic()
+  const botanic = useSkin() === 'botanic'
   const dark = useDark()
   if (!botanic) return null
   return <>{dark && <GardenBackdrop />}<GardenSound /></>
