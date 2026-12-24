@@ -78,6 +78,22 @@ describe('pairing', () => {
     p.check(token, 'iPhone', true)
     expect(readViewSettings(file).devices[0].via).toBe('Home Screen')
   })
+  it('the Home Screen icon shares the pairing of the browser it was made in, and goes with it', () => {
+    const p = createPairing(file)
+    const { token } = p.redeem(p.newCode().code, 'iPhone') as { token: string }
+    const pass = p.join(token)
+    expect(pass).toMatch(/^[0-9a-f]{64}$/)
+    expect(pass).not.toBe(token)
+    expect([p.join(token), p.join(pass)]).toEqual([pass, pass])
+    expect(p.check(pass, 'iPhone', true)).toBe(true)
+    expect(readFileSync(file, 'utf-8')).not.toContain(pass)
+    // Pairing again from the icon keeps the one device.
+    p.redeem(p.newCode().code, 'iPhone', pass, true)
+    expect(readViewSettings(file).devices).toHaveLength(1)
+    expect(p.check(token)).toBe(true)
+    p.revoke(readViewSettings(file).devices[0].id)
+    expect([p.check(token), p.check(pass), p.join(token), p.join('')]).toEqual([false, false, '', ''])
+  })
   it('names the browser or app', () => {
     const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) '
     expect(deviceVia(ios + 'Version/18.0 Mobile/15E148 Safari/604.1', false)).toBe('Safari')

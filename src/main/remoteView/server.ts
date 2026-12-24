@@ -16,8 +16,11 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'fs'
 import type { OpenPermission, OpenQuestion } from './questions'
 import type { IncomingMessage, ServerResponse } from 'http'
 
-/** `via`: the browser or app it opens the page with; each keeps its own pairing. */
-export interface RemoteDevice { id: string; name: string; via?: string; hash: string; pairedAt: number; lastSeen: number }
+/**
+ * `via`: the browser or app it last opened the page with. `joinHash`: the pass its Home Screen icon carries;
+ * iOS gives an icon storage of its own, so without it a phone paired in Safari has to pair again in the icon.
+ */
+export interface RemoteDevice { id: string; name: string; via?: string; hash: string; joinHash?: string; pairedAt: number; lastSeen: number }
 export interface RemoteViewSettings { enabled: boolean; replies: boolean; devices: RemoteDevice[] }
 export interface ViewAgent {
   agentId: string; agent: string; project: string; role: string
@@ -136,6 +139,9 @@ export const MAX_SEND = 8000
 const MAX_BODY = 40_000
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
+/** The icon's pass, made from the browser's own token; both belong to one device and are removed together. */
+const joinPass = (token: string) => sha(`home-screen:${token}`)
+const owner = (devices: RemoteDevice[], token: string) => { const h = sha(token); return devices.find(d => same(d.hash, h) || (!!d.joinHash && same(d.joinHash, h))) }
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
 export function readViewSettings(file: string): RemoteViewSettings {
@@ -191,7 +197,7 @@ export function createPairing(file: string, now: () => number = Date.now) {
       code = null
       const s = load()
       const via = deviceVia(ua, app)
-      const old = had && s.devices.find(d => same(d.hash, sha(had)))
+      const old = had && owner(s.devices, had)
       const token = old ? had : randomBytes(32).toString('hex')
       if (old) Object.assign(old, { via, pairedAt: now(), lastSeen: now() })
       else s.devices.push({ id: randomBytes(6).toString('hex'), name: deviceName(ua), via, hash: sha(token), pairedAt: now(), lastSeen: now() })
@@ -201,11 +207,21 @@ export function createPairing(file: string, now: () => number = Date.now) {
     check(token: string, ua = '', app = false): boolean {
       if (!token) return false
       const s = load()
-      const h = sha(token)
-      const d = s.devices.find(x => same(x.hash, h))
+      const d = owner(s.devices, token)
       if (!d) return false
       if (now() - d.lastSeen > 60_000 || d.via === undefined) { d.lastSeen = now(); d.via = deviceVia(ua, app); writeViewSettings(file, s) }
       return true
+    },
+    /** The pass for the Home Screen icon of the browser holding `token`; '' when it is not paired. */
+    join(token: string): string {
+      const s = load()
+      const d = token && owner(s.devices, token)
+      if (!d) return ''
+      // Asked from the icon itself: it already holds the pass.
+      if (!same(d.hash, sha(token))) return token
+      const pass = joinPass(token)
+      if (!d.joinHash) { d.joinHash = sha(pass); writeViewSettings(file, s) }
+      return pass
     },
     /** The owner's own name for a device ("Kim's iPhone"); empty keeps the old one. */
     rename(id: string, name: string): boolean {
@@ -363,9 +379,11 @@ export function createViewHandler(deps: HandlerDeps) {
           if (r.ok) { sent.push(id); if (sent.length > 200) sent.shift() }
           return json(r.ok ? 200 : 409, r)
         }
-        const r = deps.pairing.redeem(String(body?.code ?? ''), ua, cookieToken(req.headers.cookie), app)
+        const pass = typeof body?.join === 'string' ? body.join : ''
+        const r = !pass ? deps.pairing.redeem(String(body?.code ?? ''), ua, cookieToken(req.headers.cookie), app)
+          : deps.pairing.check(pass, ua, app) ? { ok: true as const, token: pass } : { ok: false as const, error: 'not_paired' }
         if (!r.ok) return json(401, r)
-        deps.onPaired?.()
+        if (!pass) deps.onPaired?.()
         const secure = origin.startsWith('https:') ? '; Secure' : ''
         return json(200, { ok: true }, { 'Set-Cookie': `${COOKIE}=${r.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${secure}` })
       }
@@ -382,6 +400,10 @@ export function createViewHandler(deps: HandlerDeps) {
           return json(200, { ok: true, ...chat })
         }
         return json(404, { ok: false, error: 'not_found' })
+      }
+      if (path === '/manifest.webmanifest') {
+        const pass = deps.pairing.join(cookieToken(req.headers.cookie))
+        if (pass) return send(200, deps.files[path].type, JSON.stringify({ ...JSON.parse(String(deps.files[path].body)), start_url: `/#join=${pass}` }))
       }
       const f = Object.prototype.hasOwnProperty.call(deps.files, path) ? deps.files[path] : undefined
       if (f) return send(200, f.type, f.body)

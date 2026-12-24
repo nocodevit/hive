@@ -117,7 +117,7 @@ export function RemoteViewSettings() {
             ))}
           </div>
         )}
-        <p className="mt-1.5 text-[12px] text-text-muted">{state?.replies ? 'Paired devices can message, start chats, answer, allow tools and approve.' : 'Read only.'} Only devices on your Tailscale network that you paired. Safari and the Home Screen app each pair once.</p>
+        <p className="mt-1.5 text-[12px] text-text-muted">{state?.replies ? 'Paired devices can message, start chats, answer, allow tools and approve.' : 'Read only.'} Only devices on your Tailscale network that you paired. Pair a phone once in Safari, then add it to the Home Screen.</p>
       </div>
     </div>
   )

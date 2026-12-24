@@ -407,6 +407,22 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await hive.getByLabel('Device name').press('Enter')
   await expect(hive.getByRole('button', { name: 'Remove My phone' })).toBeVisible()
 
+  // The old pairing link opened again (history, a saved QR code): this phone is paired, so it just opens.
+  await phone.goto('about:blank')
+  await phone.goto(`${BASE}/#pair=${code}`)
+  await expect(phone.getByRole('banner')).toContainText('Controlling', { timeout: 15000 })
+
+  // A Home Screen icon has no cookies of its own at first; its start address brings the phone's pairing.
+  const icon = await phone.evaluate(() => fetch('/manifest.webmanifest').then(r => r.json()).then(m => m.start_url as string))
+  const homeScreen = await phone.context().browser()!.newContext()
+  const app2 = await homeScreen.newPage()
+  await app2.goto(BASE + icon)
+  await expect(app2.getByRole('banner')).toContainText('Controlling', { timeout: 15000 })
+  expect(app2.url()).not.toContain('join')
+  await app2.reload()
+  await expect(app2.getByRole('banner')).toContainText('Controlling', { timeout: 15000 })
+  await homeScreen.close()
+
   // Scanning again in the same browser: the code closes, the list keeps one row and its name.
   await hive.getByRole('button', { name: 'Pair a device' }).click()
   const again = (await hive.getByLabel('Pairing code value').innerText()).replace(/\D/g, '')

@@ -94,15 +94,19 @@
     const input = el('input'); input.inputMode = 'numeric'; input.autocomplete = 'one-time-code'; input.maxLength = 9; input.setAttribute('aria-label', 'Pairing code')
     const msg = el('p', 'err', err || ''); msg.setAttribute('role', 'alert')
     const btn = el('button', 'btn pri', 'Pair this device'); btn.type = 'submit'
-    box.append(el('div', 'logo big', 'H'), el('h1', '', 'Pair with Hive'), el('p', '', 'On your Mac: Hive › Settings › Remote View › Pair a device. Enter the code here.'), input, btn, msg)
+    box.append(el('div', 'logo big', 'H'), el('h1', '', 'Pair with Hive'), el('p', '', 'On your Mac: Hive › Settings › Remote View › Pair a device. ' + (inApp['X-Hive-App'] ? 'Type the 8 digits here. Scanning the QR code pairs Safari, not this app.' : 'Enter the code here.')), input, btn, msg)
     box.onsubmit = e => { e.preventDefault(); void pair(input.value) }
     root.replaceChildren(box)
     input.focus()
   }
-  async function pair(code) {
+  const paired = () => fetch('/api/todos', { credentials: 'same-origin', headers: inApp }).then(r => r.ok, () => false)
+  /** `link`: the code came with the address, which may be an old one opened again on a paired device. */
+  async function pair(code, link) {
     let r
     try { r = await fetch('/api/pair', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...inApp }, body: JSON.stringify({ code }) }) } catch { return showPair('Cannot reach Hive. Try again.') }
-    if (r.ok) return start()
+    // A fresh load, so the page's manifest (what a Home Screen icon is made from) knows it is paired.
+    if (r.ok) return location.reload()
+    if (link && await paired()) return start()
     const j = await r.json().catch(() => ({}))
     showPair(j.error === 'no_code' ? 'This code has expired. Make a new one in Hive.' : 'Wrong code.')
   }
@@ -1218,9 +1222,18 @@
   }
 
   function start() { build(); route() }
-  window.addEventListener('hashchange', () => { if (/^#pair=/.test(location.hash)) return; moved = true; route() })
+  // Opened from a Home Screen icon: iOS keeps its cookies apart from Safari's, so its address carries the phone's pairing.
+  async function join(pass) {
+    if (!await paired()) await fetch('/api/pair', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...inApp }, body: JSON.stringify({ join: pass }) }).catch(() => {})
+    start()
+  }
+  window.addEventListener('hashchange', () => { if (/^#(pair|join)=/.test(location.hash)) return; moved = true; route() })
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ui) void tick(); else clearTimeout(timer) })
 
-  const code = /^#pair=(\d{8})$/.exec(location.hash)
-  if (code) { history.replaceState(null, '', '/#/'); void pair(code[1]) } else start()
+  const link = /^#(pair=\d{8}|join=[0-9a-f]{64})$/.exec(location.hash)
+  if (link) {
+    history.replaceState(null, '', '/#/')
+    const [kind, value] = link[1].split('=')
+    void (kind === 'pair' ? pair(value, true) : join(value))
+  } else start()
 })()
