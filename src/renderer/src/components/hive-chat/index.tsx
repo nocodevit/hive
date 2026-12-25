@@ -1917,6 +1917,7 @@ export default function HiveChat({ id, cwd, agent, agentName, continueSession, r
       data-hive-chat={id}
       onDragOver={e => e.preventDefault()}
       onDrop={handleDrop}
+      className="hive-chat-root"
       style={{
       width: '100%', height: '100%',
       // Follows the app theme: CRUSH/CHAT are CSS variables with a light

@@ -94,7 +94,7 @@ function ThemeToggle({ theme, onToggle }: { theme: string; onToggle: () => void 
 
 const BADGE_LOOK = {
   halloween: 'text-[#1a0f00] bg-gradient-to-r from-[#ffb020] to-[#ff8a1f]',
-  christmas: 'text-[#fff6e4] bg-gradient-to-r from-[#b3303c] to-[#8c2230]',
+  christmas: 'text-[#7a0f22] bg-gradient-to-r from-[#fff8ea] to-[#ffdf9a]',
   'new-year': 'text-[#1c1503] bg-gradient-to-r from-[#f3dca0] to-[#d3a951] tabular-nums'
 }
 

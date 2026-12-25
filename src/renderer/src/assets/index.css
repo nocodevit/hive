@@ -283,31 +283,31 @@
     color-scheme: dark;
   }
 
-  /* ---------- 🎄 Christmas (limited, Dec 20 – 29): pine night in both themes; candle gold acts, berry red only decorates ---------- */
+  /* ---------- 🎄 Christmas (limited, Dec 20 – 29), both themes: red velvet around evergreen cards, gold acts. ChristmasFX.tsx dresses the frame ---------- */
   [data-palette='christmas'],
   [data-palette='christmas'][data-theme='light'] {
-    --bg-primary: #0b1a17;
-    --bg-secondary: #11241f;
-    --bg-tertiary: #182f29;
-    --bg-hover: #1f3b33;
-    --bg-active: #28493f;
-    --bg-terminal: #0f211d;
-    --border-default: #2a473e;
-    --border-subtle: #1b332c;
-    --text-primary: #f6f1e4;
-    --text-secondary: #cfdccb;
-    --text-muted: #8ba79a;
-    --text-on-purple: #211603;
-    --accent: #f0c778;
-    --accent-hover: #f8d99b;
-    --accent-subtle: #1f3b33;
-    --accent-muted: #c4505a;
-    --status-working: #74cf9b;
-    --status-waiting: #f0c778;
-    --status-done: #6f8a7f;
-    --status-danger: #ff8a70;
-    --sidebar-bg: #081411;
-    --sidebar-active: #1a352d;
+    --bg-primary: #05241b;
+    --bg-secondary: #0b3b2d;
+    --bg-tertiary: #114b3a;
+    --bg-hover: #185b47;
+    --bg-active: #207058;
+    --bg-terminal: #073024;
+    --border-default: #2b7a61;
+    --border-subtle: #1a5642;
+    --text-primary: #fffaf0;
+    --text-secondary: #e2f0e2;
+    --text-muted: #a3cdb9;
+    --text-on-purple: #3a1a00;
+    --accent: #ffcb57;
+    --accent-hover: #ffe08f;
+    --accent-subtle: #1b604b;
+    --accent-muted: #e0394b;
+    --status-working: #7df0b2;
+    --status-waiting: #ffcb57;
+    --status-done: #8fb5a3;
+    --status-danger: #ff9a86;
+    --sidebar-bg: #8a1226;
+    --sidebar-active: #b32439;
     color-scheme: dark;
   }
 
@@ -462,6 +462,30 @@ body {
   --crush-cumin: #BF976F;
   /* --chat-* are not repeated here: the :root formulas already resolve
      against the dark palette tokens. */
+}
+
+/* 🎄 Christmas: chat hues that read on evergreen, the same in both themes. */
+:root[data-palette='christmas'],
+:root[data-palette='christmas'][data-theme] {
+  --crush-pepper: #07301f;
+  --crush-bbq: #0a3529;
+  --crush-charcoal: #1b604b;
+  --crush-oyster: #7fae99;
+  --crush-squid: #a3cdb9;
+  --crush-ash: #eef6ec;
+  --crush-butter: #fffaf0;
+  --crush-sriracha: #ff9a86;
+  --crush-julep: #7df0b2;
+  --crush-zest: #ffe08f;
+  --crush-malibu: #8fdcff;
+  --crush-dolly: #ffb3c4;
+  --crush-bok: #8cf0dc;
+  --crush-violet: #e0c4ff;
+  --crush-mochi: #ffb3c4;
+  --crush-blush: #ffc2cf;
+  --crush-guac: #7df0b2;
+  --crush-salmon: #ff9a86;
+  --crush-cumin: #f0c98f;
 }
 
 /* 🌿 Botanic: chat hues softened — no neon on the dark ground. */

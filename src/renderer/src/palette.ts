@@ -210,8 +210,8 @@ export const PALETTE_META: Record<Palette, PaletteMeta> = {
   christmas: {
     id: 'christmas',
     name: '🎄 Christmas',
-    swatch: '#2f7d5b',
-    tagline: 'Limited · pine night + candle gold · snow, fairy lights, a gift to send · until Dec 29',
+    swatch: '#c8243a',
+    tagline: 'Limited · red velvet, evergreen + gold · a snowy village, fairy lights, a gift to send · until Dec 29',
   },
   'new-year': {
     id: 'new-year',

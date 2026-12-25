@@ -320,7 +320,7 @@ export function SidebarTree(p: SidebarTreeProps) {
         )}
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 pb-1">
+      <div className="hive-sidebar-list flex-1 min-h-0 overflow-y-auto -mx-1 px-1 pb-1">
         {found && found.projects.size === 0 && <p className="text-xs text-text-muted text-center py-6">No project or agent matches</p>}
         {groups.map(grp => {
           const grpProjects = p.projects.filter(x => (x.group || '') === grp && (!found || found.projects.has(x.id)))
