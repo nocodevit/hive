@@ -7,6 +7,18 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.50.0](https://github.com/nocodevit/hive/compare/v2.49.1...v2.50.0) (2026-12-25)
+
+
+### Features
+
+* 🎄 Christmas and 🎆 New Year limited skins ([a524e30](https://github.com/nocodevit/hive/commit/a524e3046e0c4bf4a5f3095e7d33a9939b3fd443))
+
+
+### Bug Fixes
+
+* **remote-view:** a browser that pairs again keeps one record; the list says Safari or Home Screen ([bf94a89](https://github.com/nocodevit/hive/commit/bf94a89cd4f4f66f8665c4198b1166f31e081d33))
+
 ## [2.50.0] — 2026-12-25
 
 ##### Holiday skins
