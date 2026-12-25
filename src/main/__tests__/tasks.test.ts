@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { join } from 'path'
 import { mkdirSync, rmSync, existsSync } from 'fs'
 import { createTask, readTask, updateTask, listTasks, deleteTask, ensureReportsDir, watchTasks } from '../tasks'
@@ -180,11 +180,9 @@ describe('watchTasks', () => {
     const cleanup = watchTasks(TEST_HOME, PROJECT_ID, mockWin)
     // Trigger a file change
     createTask(TEST_HOME, PROJECT_ID, baseTask)
-    // fs.watch is async, wait for it
-    await new Promise((r) => setTimeout(r, 200))
+    // fs.watch is async and can be late on a busy machine
+    await vi.waitFor(() => expect(sent.length).toBeGreaterThanOrEqual(1), { timeout: 4000 })
     cleanup()
-    // Should have received at least one update with tasks array
-    expect(sent.length).toBeGreaterThanOrEqual(1)
     expect(sent[0].projectId).toBe(PROJECT_ID)
     expect(Array.isArray(sent[0].tasks)).toBe(true)
   })

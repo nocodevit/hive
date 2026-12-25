@@ -7,6 +7,23 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.50.0] — 2026-12-25
+
+##### Holiday skins
+
+- **Christmas**, on until December 29: ink black with green and pink aurora light, a slowly turning tree made of points of light, and fine snow in the gaps between panels.
+- **New Year**, December 30 to January 5, in two colors: **Rose Gold** goes on by itself, **Ice Gold** is in Settings › Theme palette. A countdown to 2027 runs in the top bar, with fireworks at midnight.
+- **Light and dark.** Each holiday skin has its own light version and follows Hive's light/dark switch.
+- Your own theme comes back when the season ends. If you pick another theme, the holiday skin stays off.
+
+##### Remote View
+
+- **Pair your iPhone once.** Pair in Safari, then add Hive to the Home Screen: the icon opens without asking to pair again. If you already have a Hive icon, delete it and add it again from Safari.
+- **Opening an old pairing link** on a phone that is already paired now just opens Remote View.
+- **One entry per browser** in the device list, even if you scan the code again. The list says Safari or Home Screen.
+
+---
+
 ## [2.49.1] — 2026-12-24
 
 ##### Sign in to Claude again
