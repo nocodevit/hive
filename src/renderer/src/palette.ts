@@ -10,7 +10,7 @@
 // No renderer code has to know about the specific hue values — everything
 // downstream reads through the semantic CSS vars.
 
-export const PALETTES = ['neon-purple', 'tech-blue', 'future-pink', 'botanic', 'halloween', 'christmas', 'new-year'] as const
+export const PALETTES = ['neon-purple', 'tech-blue', 'future-pink', 'botanic', 'halloween', 'christmas', 'new-year', 'new-year-blue'] as const
 export type Palette = (typeof PALETTES)[number]
 
 // v2.9.0: Style is orthogonal to Palette. Accent = the calm shipping look
@@ -68,14 +68,18 @@ export function loadPalette(now = new Date()): Palette {
 }
 
 // ── Limited skins: each has a season, first and last day included ─────
-export type LimitedPalette = 'halloween' | 'christmas' | 'new-year'
-/** [month, day], months from 1. Seasons never overlap. */
+/** One skin in two colors: rose gold goes on by itself, ice gold is in Settings. */
+export type NewYearPalette = 'new-year' | 'new-year-blue'
+export const isNewYear = (p: Palette): p is NewYearPalette => p === 'new-year' || p === 'new-year-blue'
+export type LimitedPalette = 'halloween' | 'christmas' | NewYearPalette
+/** [month, day], months from 1. Seasons never overlap; the first skin listed for a season is the one that goes on. */
 export const SEASONS: Record<LimitedPalette, { from: [number, number]; to: [number, number]; badge: string; until: string }> = {
   halloween: { from: [10, 24], to: [11, 2], badge: '🎃 HALLOWEEN', until: 'Nov 2' },
   christmas: { from: [12, 20], to: [12, 29], badge: 'CHRISTMAS', until: 'Dec 29' },
-  'new-year': { from: [12, 30], to: [1, 5], badge: '🎆 NEW YEAR', until: 'Jan 5' }
+  'new-year': { from: [12, 30], to: [1, 5], badge: 'NEW YEAR', until: 'Jan 5' },
+  'new-year-blue': { from: [12, 30], to: [1, 5], badge: 'NEW YEAR', until: 'Jan 5' }
 }
-const beforeKey = (p: LimitedPalette) => `hive:palette-before-${p}`
+const beforeKey = (p: LimitedPalette) => `hive:palette-before-${isNewYear(p) ? 'new-year' : p}`
 
 export function isLimited(p: Palette): p is LimitedPalette {
   return p in SEASONS
@@ -211,12 +215,18 @@ export const PALETTE_META: Record<Palette, PaletteMeta> = {
     id: 'christmas',
     name: '🎄 Christmas',
     swatch: '#2ee6a6',
-    tagline: 'Limited · emerald and rose aurora on ink · a tree of light, fine snow, a gift to send · until Dec 29',
+    tagline: 'Limited · emerald and rose aurora, ink or frosted white · a tree of light, fine snow, a gift to send · until Dec 29',
   },
   'new-year': {
     id: 'new-year',
-    name: '🎆 New Year',
-    swatch: '#e8c983',
-    tagline: 'Limited · midnight blue + champagne · countdown, fireworks at midnight · until Jan 5',
+    name: '🎆 New Year Rose Gold',
+    swatch: '#ffbea6',
+    tagline: 'Limited · rose gold and pink, dark plum or frosted white · the year in points of light, a countdown, fireworks at midnight · until Jan 5',
+  },
+  'new-year-blue': {
+    id: 'new-year-blue',
+    name: '🎆 New Year Ice Gold',
+    swatch: '#9ed6ff',
+    tagline: 'Limited · pale blue and gold, midnight ink or frosted white · the year in points of light, a countdown, fireworks at midnight · until Jan 5',
   },
 }

@@ -10,8 +10,18 @@ import { tmpdir } from 'os'
 const PROJECT = join(__dirname, '..')
 let app: ElectronApplication, page: Page, root: string
 const shot = async (name: string) => { if (process.env.HOLIDAY_SHOTS) await page.screenshot({ path: join(process.env.HOLIDAY_SHOTS, `${name}.png`) }) }
+/** The same screen in light mode, then back to dark. */
+const shotLight = async (name: string) => {
+  await page.getByTitle('Switch to light mode').click()
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light')
+  await page.evaluate(() => { const w = window as any; (w.__hiveFireworks ?? w.__hiveSleigh)() })
+  await page.evaluate(() => new Promise(r => setTimeout(r, (window as any).__hiveFireworks ? 1500 : 700)))
+  await shot(name)
+  await page.getByTitle('Switch to dark mode').click()
+}
 const palette = () => page.evaluate(() => document.documentElement.dataset.palette || '')
 const openOn = async (iso: string) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
   await page.clock.setSystemTime(new Date(iso))
   await page.reload()
   await expect(page.getByText('Workshop').first()).toBeVisible({ timeout: 30000 })
@@ -73,6 +83,7 @@ test('Christmas: goes on by itself; snow stays behind the app; the gift sends', 
   await expect(page.getByTestId('sleigh')).toBeAttached()
   await shot('christmas-chat')
   await expect(page.getByTestId('sleigh')).toHaveCount(0)
+  await shotLight('christmas-light')
   // Whatever is drawn never takes a click.
   expect(await page.getByTestId('christmas-fx').evaluate(n => [...n.querySelectorAll('div, i, svg, canvas')].filter(e => (e as HTMLElement).className !== '' && getComputedStyle(e).pointerEvents !== 'none').length)).toBe(0)
 })
@@ -83,7 +94,7 @@ test('the season changes while Hive is open: Christmas becomes New Year with a c
   await page.clock.setSystemTime(new Date('2026-12-30T00:00:10'))
   await page.clock.runFor(61_000)
   await expect.poll(palette).toBe('new-year')
-  await expect(page.getByLabel('New Year limited skin')).toHaveText(/🎆 2027 in 1d 2\dh/)
+  await expect(page.getByLabel('New Year Rose Gold limited skin')).toHaveText(/^2027 in 1d 2\dh/)
   await page.clock.resume()
   await page.getByText('Holly', { exact: true }).first().or(page.getByRole('button', { name: 'Expand Workshop' })).first().click()
   await page.getByText('Holly', { exact: true }).first().click()
@@ -100,6 +111,22 @@ test('the season changes while Hive is open: Christmas becomes New Year with a c
   await expect(page.locator('canvas.nfx-sky')).toBeAttached()
   await page.evaluate(() => new Promise(r => setTimeout(r, 1500)))
   await shot('new-year')
+  await shotLight('new-year-light')
+})
+
+test('New Year in ice blue and gold is one click away in Settings', async () => {
+  await page.getByRole('button', { name: 'App Settings' }).click()
+  await page.getByLabel('Palette section').getByRole('button', { name: /Ice Gold/ }).click()
+  await expect.poll(palette).toBe('new-year-blue')
+  await shot('settings')
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.getByLabel('New Year Ice Gold limited skin')).toHaveText(/^2027 in 1d 2\dh/)
+  await page.evaluate(() => (window as any).__hiveFireworks())
+  await page.evaluate(() => new Promise(r => setTimeout(r, 1500)))
+  await page.getByPlaceholder(/给 Holly 发消息/).fill('Happy new year').catch(() => {})
+  await shot('new-year-blue')
+  await shotLight('new-year-blue-light')
+  await page.evaluate(() => localStorage.setItem('hive:palette', 'new-year'))
 })
 
 test('in the new year: the greeting shows once, with fireworks', async () => {
@@ -109,7 +136,7 @@ test('in the new year: the greeting shows once, with fireworks', async () => {
   await shot('midnight')
   await expect(page.getByText('新年快乐 · Happy New Year')).toHaveCount(0, { timeout: 15000 })
   await openOn('2027-01-01T09:00:00')
-  await expect(page.getByLabel('New Year limited skin')).toHaveText('🎆 2027')
+  await expect(page.getByLabel('New Year Rose Gold limited skin')).toHaveText('2027')
   await expect(page.getByText('新年快乐 · Happy New Year')).toHaveCount(0)
 })
 

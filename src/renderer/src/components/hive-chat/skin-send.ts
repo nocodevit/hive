@@ -11,7 +11,8 @@ export const SKIN_SEND: Record<string, { Send: ComponentType<SendProps>; ms: num
   halloween: { Send: PumpkinSend, ms: 600 },
   botanic: { Send: SucculentSend, ms: 950 },
   christmas: { Send: GiftSend, ms: 900 },
-  'new-year': { Send: FireworkSend, ms: 900 }
+  'new-year': { Send: FireworkSend, ms: 900 },
+  'new-year-blue': { Send: FireworkSend, ms: 900 }
 }
 
 /** The skin that is on now ('' for the default one); follows the html data-palette attribute. */

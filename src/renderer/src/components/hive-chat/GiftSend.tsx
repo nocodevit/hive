@@ -2,7 +2,7 @@ const CSS = `
 .hgs { position: relative; flex-shrink: 0; width: 30px; height: 30px; padding: 0; border: none; border-radius: 9px; cursor: pointer; color: #03150e; background: linear-gradient(135deg, #2ee6a6, #7fd8c8 55%, #ff8fbb); box-shadow: 0 0 18px -4px rgba(46,230,166,.8); transition: filter 150ms, box-shadow 150ms }
 .hgs:not(:disabled):hover { filter: brightness(1.1) }
 .hgs:disabled { cursor: default }
-.hgs:disabled:not(.open) { color: #84968f; background: rgba(235,250,245,.08); box-shadow: none }
+.hgs:disabled:not(.open) { color: var(--text-muted); background: color-mix(in srgb, var(--text-primary) 8%, transparent); box-shadow: none }
 .hgs svg { display: block; width: 100%; height: 100%; overflow: visible }
 .hgs .lid { transform-box: fill-box; transform-origin: 0 100%; transition: transform 160ms cubic-bezier(.2,.8,.2,1) }
 .hgs:not(:disabled):hover .lid { transform: translateY(-1px) }
@@ -13,7 +13,7 @@ const CSS = `
 @keyframes hgs-ray { 0% { opacity: 1; stroke-dashoffset: 5 } 100% { opacity: 0; stroke-dashoffset: -12 } }
 @media (prefers-reduced-motion: reduce) { .hgs.open .lid, .hgs.open .ray { animation: none } }
 `
-const RAYS = [['M9 7L1-6', '#2ee6a6'], ['M12.500 5L9-11', '#96cdff'], ['M17.500 5L21-11', '#fff'], ['M21 7L29-6', '#ff7eb0']] as const
+const RAYS = [['M9 7L1-6', '#2ee6a6'], ['M12.500 5L9-11', '#96cdff'], ['M17.500 5L21-11', '#ffd9e8'], ['M21 7L29-6', '#ff7eb0']] as const
 
 /** Send, Christmas style: a line-drawn gift. When a message goes, the lid lifts and four rays shoot out. */
 export function GiftSend({ enabled, lit, onPress }: { enabled: boolean; lit: boolean; onPress: () => void }) {

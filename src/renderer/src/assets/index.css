@@ -283,9 +283,8 @@
     color-scheme: dark;
   }
 
-  /* ---------- 🎄 Christmas (limited, Dec 20 – 29), both themes: ink black, emerald acts, rose asks. ChristmasFX.tsx paints the aurora ---------- */
-  [data-palette='christmas'],
-  [data-palette='christmas'][data-theme='light'] {
+  /* ---------- 🎄 Christmas (limited, Dec 20 – 29), dark: ink black, emerald acts, rose asks. ChristmasFX.tsx paints the aurora ---------- */
+  [data-palette='christmas'] {
     --bg-primary: #070c0e;
     --bg-secondary: #0b1214;
     --bg-tertiary: #121b1e;
@@ -311,32 +310,139 @@
     color-scheme: dark;
   }
 
-  /* ---------- 🎆 New Year (limited, Dec 30 – Jan 5): midnight blue in both themes, champagne gold ---------- */
-  [data-palette='new-year'],
-  [data-palette='new-year'][data-theme='light'] {
-    --bg-primary: #0a1024;
-    --bg-secondary: #111933;
-    --bg-tertiary: #182242;
-    --bg-hover: #212d54;
-    --bg-active: #2b3969;
-    --bg-terminal: #0e152c;
-    --border-default: #2b3860;
-    --border-subtle: #1c2647;
-    --text-primary: #f6f2e8;
-    --text-secondary: #cdd3ea;
-    --text-muted: #8c97bd;
-    --text-on-purple: #1c1503;
-    --accent: #e8c983;
-    --accent-hover: #f5dda6;
-    --accent-subtle: #212d54;
-    --accent-muted: #7f8ff0;
-    --status-working: #e8c983;
-    --status-waiting: #8fa2ff;
-    --status-done: #6f7aa0;
-    --status-danger: #ff8478;
-    --sidebar-bg: #070c1c;
-    --sidebar-active: #1c2748;
+  /* ---------- 🎆 New Year (limited, Dec 30 – Jan 5), dark: dark plum, rose gold acts, lavender asks. NewYearFX.tsx paints the light ---------- */
+  [data-palette='new-year'] {
+    --bg-primary: #0d080a;
+    --bg-secondary: #140e11;
+    --bg-tertiary: #1f161a;
+    --bg-hover: #2b1e23;
+    --bg-active: #38272e;
+    --bg-terminal: #110b0e;
+    --border-default: #3a2930;
+    --border-subtle: #271b20;
+    --text-primary: #fbf3f0;
+    --text-secondary: #dfcfcd;
+    --text-muted: #a8928f;
+    --text-on-purple: #2a0f12;
+    --accent: #ffbea6;
+    --accent-hover: #ffd2bd;
+    --accent-subtle: #35221f;
+    --accent-muted: #ff92b8;
+    --status-working: #ffbea6;
+    --status-waiting: #beaaff;
+    --status-done: #7d6a6b;
+    --status-danger: #ff6f61;
+    --sidebar-bg: #0a0608;
+    --sidebar-active: #2e1e1e;
     color-scheme: dark;
+  }
+
+  /* The same skin in ice blue and gold: blue acts, gold asks. */
+  [data-palette='new-year-blue'] {
+    --bg-primary: #060b12;
+    --bg-secondary: #0c121b;
+    --bg-tertiary: #141d29;
+    --bg-hover: #1b2838;
+    --bg-active: #24354a;
+    --bg-terminal: #090f17;
+    --border-default: #27384c;
+    --border-subtle: #192534;
+    --text-primary: #f1f7fc;
+    --text-secondary: #c9d7e4;
+    --text-muted: #8b9fb3;
+    --text-on-purple: #06192a;
+    --accent: #9ed6ff;
+    --accent-hover: #c4e6ff;
+    --accent-subtle: #163149;
+    --accent-muted: #ffd58e;
+    --status-working: #9ed6ff;
+    --status-waiting: #ffd58e;
+    --status-done: #63778a;
+    --status-danger: #ff8478;
+    --sidebar-bg: #04080e;
+    --sidebar-active: #14283b;
+    color-scheme: dark;
+  }
+
+  /* Christmas by day: frosted white, the same two colors deep enough to read. */
+  [data-palette='christmas'][data-theme='light'] {
+    --bg-primary: #f1f8f5;
+    --bg-secondary: #ffffff;
+    --bg-tertiary: #eaf4f0;
+    --bg-hover: #deeee8;
+    --bg-active: #cfe6dd;
+    --bg-terminal: #f8fcfa;
+    --border-default: #cfe2db;
+    --border-subtle: #e2efe9;
+    --text-primary: #10241d;
+    --text-secondary: #34503f;
+    --text-muted: #5a7168;
+    --text-on-purple: #ffffff;
+    --accent: #0a7d58;
+    --accent-hover: #086647;
+    --accent-subtle: #dcf3ea;
+    --accent-muted: #d63f7f;
+    --status-working: #0a7d58;
+    --status-waiting: #c42f70;
+    --status-done: #8a9d96;
+    --status-danger: #cf3a2c;
+    --sidebar-bg: #e9f4f0;
+    --sidebar-active: #d3ece2;
+    color-scheme: light;
+  }
+
+  /* Rose Gold by day. */
+  [data-palette='new-year'][data-theme='light'] {
+    --bg-primary: #fdf5f4;
+    --bg-secondary: #ffffff;
+    --bg-tertiary: #fbeeec;
+    --bg-hover: #f7e1de;
+    --bg-active: #f1d0cc;
+    --bg-terminal: #fffaf9;
+    --border-default: #efd3cf;
+    --border-subtle: #f7e6e3;
+    --text-primary: #341a20;
+    --text-secondary: #623f47;
+    --text-muted: #85666d;
+    --text-on-purple: #ffffff;
+    --accent: #ab5148;
+    --accent-hover: #8f3f38;
+    --accent-subtle: #fbe5e0;
+    --accent-muted: #d6508a;
+    --status-working: #ab5148;
+    --status-waiting: #7a5cd0;
+    --status-done: #a08a8e;
+    --status-danger: #c9302c;
+    --sidebar-bg: #fbefed;
+    --sidebar-active: #f6dcd7;
+    color-scheme: light;
+  }
+
+  /* Ice Gold by day. */
+  [data-palette='new-year-blue'][data-theme='light'] {
+    --bg-primary: #f3f8fc;
+    --bg-secondary: #ffffff;
+    --bg-tertiary: #eaf3fa;
+    --bg-hover: #ddebf6;
+    --bg-active: #cadff0;
+    --bg-terminal: #f9fcff;
+    --border-default: #cde0ef;
+    --border-subtle: #e2edf6;
+    --text-primary: #10273d;
+    --text-secondary: #35506a;
+    --text-muted: #5b7288;
+    --text-on-purple: #ffffff;
+    --accent: #1c6cb0;
+    --accent-hover: #155690;
+    --accent-subtle: #dcedfb;
+    --accent-muted: #b57c14;
+    --status-working: #1c6cb0;
+    --status-waiting: #946208;
+    --status-done: #8799aa;
+    --status-danger: #c93a2c;
+    --sidebar-bg: #eaf3fa;
+    --sidebar-active: #d3e6f6;
+    color-scheme: light;
   }
 
   [data-palette='future-pink'][data-theme='light'] {
@@ -464,9 +570,8 @@ body {
      against the dark palette tokens. */
 }
 
-/* 🎄 Christmas: one set of chat hues for its dark glass, in both themes. */
-:root[data-palette='christmas'],
-:root[data-palette='christmas'][data-theme] {
+/* 🎄 Christmas: one set of chat hues for its dark glass. */
+:root[data-palette='christmas'][data-theme='dark'] {
   --crush-pepper: #090f11;
   --crush-bbq: #10181b;
   --crush-charcoal: #1a262a;
@@ -486,6 +591,51 @@ body {
   --crush-guac: #2ee6a6;
   --crush-salmon: #ff8f8f;
   --crush-cumin: #d8bd96;
+}
+
+/* 🎆 New Year: the same for its plum glass. */
+:root[data-palette='new-year'][data-theme='dark'] {
+  --crush-pepper: #110b0e;
+  --crush-bbq: #1b1317;
+  --crush-charcoal: #2a1e23;
+  --crush-oyster: #75625f;
+  --crush-squid: #a8928f;
+  --crush-ash: #ecdfdc;
+  --crush-butter: #fbf3f0;
+  --crush-sriracha: #ff6f61;
+  --crush-julep: #8fdcb4;
+  --crush-zest: #ffe0a8;
+  --crush-malibu: #a9c4ff;
+  --crush-dolly: #ff9cc6;
+  --crush-bok: #9fdccb;
+  --crush-violet: #beaaff;
+  --crush-mochi: #ff9cc6;
+  --crush-blush: #ffb8cf;
+  --crush-guac: #8fdcb4;
+  --crush-salmon: #ff8f86;
+  --crush-cumin: #e3bd97;
+}
+
+:root[data-palette='new-year-blue'][data-theme='dark'] {
+  --crush-pepper: #090f17;
+  --crush-bbq: #111a25;
+  --crush-charcoal: #1b2736;
+  --crush-oyster: #5c7083;
+  --crush-squid: #8b9fb3;
+  --crush-ash: #dae5ee;
+  --crush-butter: #f1f7fc;
+  --crush-sriracha: #ff8478;
+  --crush-julep: #86dfc0;
+  --crush-zest: #ffe2a4;
+  --crush-malibu: #9ed6ff;
+  --crush-dolly: #d7b8ff;
+  --crush-bok: #8fdfe0;
+  --crush-violet: #b0beff;
+  --crush-mochi: #d7b8ff;
+  --crush-blush: #ffc6cf;
+  --crush-guac: #86dfc0;
+  --crush-salmon: #ff9a90;
+  --crush-cumin: #e6c694;
 }
 
 /* 🌿 Botanic: chat hues softened — no neon on the dark ground. */

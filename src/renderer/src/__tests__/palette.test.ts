@@ -10,7 +10,7 @@ import { newYearText } from '../components/NewYearFX'
 
 describe('palette', () => {
   it('lists the shipped palettes in the expected order (the last three are seasonal)', () => {
-    expect(PALETTES).toEqual(['neon-purple', 'tech-blue', 'future-pink', 'botanic', 'halloween', 'christmas', 'new-year'])
+    expect(PALETTES).toEqual(['neon-purple', 'tech-blue', 'future-pink', 'botanic', 'halloween', 'christmas', 'new-year', 'new-year-blue'])
   })
 
   it('has a metadata entry for every listed palette', () => {
@@ -123,12 +123,12 @@ describe('🎄 Christmas and 🎆 New Year', () => {
   beforeEach(() => localStorage.clear())
   const day = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h)
 
-  it('seasons: Dec 20 – 29, then Dec 30 – Jan 5; on any day at most one limited skin', () => {
+  it('seasons: Dec 20 – 29, then Dec 30 – Jan 5; on any day at most one season', () => {
     expect([[12, 19], [12, 20], [12, 29], [12, 30]].map(([m, d]) => inSeason('christmas', day(2026, m, d)))).toEqual([false, true, true, false])
     expect([day(2026, 12, 29, 23), day(2026, 12, 30, 0), day(2027, 1, 5, 23), day(2027, 1, 6, 0)].map(d => inSeason('new-year', d))).toEqual([false, true, true, false])
     for (let i = 0; i < 365; i++) {
-      const on = (Object.keys(SEASONS) as (keyof typeof SEASONS)[]).filter(p => inSeason(p, day(2026, 1, 1 + i)))
-      expect(on.length).toBeLessThanOrEqual(1)
+      const on = new Set((Object.keys(SEASONS) as (keyof typeof SEASONS)[]).filter(p => inSeason(p, day(2026, 1, 1 + i))).map(p => SEASONS[p].until))
+      expect(on.size).toBeLessThanOrEqual(1)
     }
   })
 
@@ -140,6 +140,14 @@ describe('🎄 Christmas and 🎆 New Year', () => {
     expect(loadPalette(day(2027, 1, 6))).toBe('botanic')
   })
 
+  it('Ice Gold picked in Settings stays for the season, then hands back the same palette', () => {
+    applyPalette(seasonTakeover('botanic', day(2026, 12, 30)))
+    expect(availablePalettes(day(2026, 12, 30))).toEqual(expect.arrayContaining(['new-year', 'new-year-blue']))
+    applyPalette('new-year-blue')
+    expect(seasonTakeover(loadPalette(day(2027, 1, 2)), day(2027, 1, 2))).toBe('new-year-blue')
+    expect(loadPalette(day(2027, 1, 6))).toBe('botanic')
+  })
+
   it('switched off by the owner on Dec 31, New Year stays off on Jan 1', () => {
     expect(seasonTakeover('botanic', day(2026, 12, 31))).toBe('new-year')
     expect(seasonTakeover('tech-blue', day(2027, 1, 1))).toBe('tech-blue')
@@ -147,10 +155,10 @@ describe('🎄 Christmas and 🎆 New Year', () => {
   })
 
   it('counts down to midnight', () => {
-    expect(newYearText(day(2026, 12, 30, 20))).toBe('🎆 2027 in 1d 4h')
-    expect(newYearText(new Date(2026, 11, 31, 21, 30))).toBe('🎆 2027 in 2h 30m')
-    expect(newYearText(new Date(2026, 11, 31, 23, 50, 1))).toBe('🎆 2027 in 09:59')
-    expect(newYearText(new Date(2027, 0, 1))).toBe('🎆 2027')
+    expect(newYearText(day(2026, 12, 30, 20))).toBe('2027 in 1d 4h')
+    expect(newYearText(new Date(2026, 11, 31, 21, 30))).toBe('2027 in 2h 30m')
+    expect(newYearText(new Date(2026, 11, 31, 23, 50, 1))).toBe('2027 in 09:59')
+    expect(newYearText(new Date(2027, 0, 1))).toBe('2027')
   })
 })
 

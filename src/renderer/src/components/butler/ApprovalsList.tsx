@@ -107,7 +107,7 @@ export function ApprovalsList({ items, onDiscuss }: { items: ApprovalCard[]; onD
   }
   const edit = (it: ApprovalCard) => { setEditing(it.id); setText(it.draft) }
 
-  if (!view.length) return <div className="text-[12px] text-text-muted px-1">{({ halloween: '👻 全清了，鬼都没有', christmas: '🎄 全清了，安心过节', 'new-year': '🎆 全清了，新年快乐' } as Record<string, string>)[document.documentElement.dataset.palette || ''] ?? 'Nothing to approve'}</div>
+  if (!view.length) return <div className="text-[12px] text-text-muted px-1">{({ halloween: '👻 全清了，鬼都没有', christmas: '🎄 全清了，安心过节', 'new-year': '🎆 全清了，新年快乐', 'new-year-blue': '🎆 全清了，新年快乐' } as Record<string, string>)[document.documentElement.dataset.palette || ''] ?? 'Nothing to approve'}</div>
   const counts = view.reduce<Record<string, number>>((m, it) => { const k = srcKey(it.kind); m[k] = (m[k] ?? 0) + 1; return m }, {})
   const shown = filter === 'all' ? view : view.filter(it => srcKey(it.kind) === filter)
   const groups = [{ label: 'Needs your call', list: shown.filter(needsYou) }, { label: 'Ready to send', list: shown.filter(it => !needsYou(it)) }]

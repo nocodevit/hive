@@ -48,10 +48,9 @@ import { NUDGE_MESSAGE, nudgeTargets } from './nudge'
 import { projectListState } from './projectListState'
 import { HalloweenFX } from './components/HalloweenFX'
 import { ChristmasFX, FairyLights } from './components/ChristmasFX'
-import { GoldGarland } from './components/HolidayStrand'
-import { NewYearFX, NewYearBadge } from './components/NewYearFX'
+import { NewYearFX, NewYearBadge, GoldLights } from './components/NewYearFX'
 import { BotanicFX } from './components/BotanicFX'
-import { availablePalettes, seasonTakeover, isLimited, SEASONS, botanicTakeover, type Palette, PALETTE_META, loadPalette, applyPalette, STYLES, type Style, STYLE_META, loadStyle, applyStyle } from './palette'
+import { availablePalettes, seasonTakeover, isLimited, isNewYear, SEASONS, botanicTakeover, type Palette, PALETTE_META, loadPalette, applyPalette, STYLES, type Style, STYLE_META, loadStyle, applyStyle } from './palette'
 import { OverviewPage } from './components/OverviewPage'
 import { formatTimeSince } from './timeSince'
 import { ManyAgentsBanner, useRunningAgentCount } from './components/ManyAgentsBanner'
@@ -94,8 +93,9 @@ function ThemeToggle({ theme, onToggle }: { theme: string; onToggle: () => void 
 
 const BADGE_LOOK = {
   halloween: 'text-[#1a0f00] bg-gradient-to-r from-[#ffb020] to-[#ff8a1f]',
-  christmas: 'font-mono text-white bg-white/10 border border-white/25',
-  'new-year': 'text-[#1c1503] bg-gradient-to-r from-[#f3dca0] to-[#d3a951] tabular-nums'
+  christmas: 'font-mono text-text-primary bg-[color-mix(in_srgb,currentColor_9%,transparent)] border border-[color-mix(in_srgb,currentColor_28%,transparent)]',
+  'new-year': 'font-mono text-text-primary bg-[color-mix(in_srgb,currentColor_9%,transparent)] border border-[color-mix(in_srgb,currentColor_28%,transparent)] tabular-nums',
+  'new-year-blue': 'font-mono text-text-primary bg-[color-mix(in_srgb,currentColor_9%,transparent)] border border-[color-mix(in_srgb,currentColor_28%,transparent)] tabular-nums'
 }
 
 function paletteToday(): Palette {
@@ -1014,22 +1014,22 @@ export default function App() {
   )
 
   return (
-    <div className={`flex flex-col h-screen text-text-primary ${['botanic', 'christmas', 'new-year'].includes(palette) ? '' : 'bg-sidebar-bg'}`}>
+    <div className={`flex flex-col h-screen text-text-primary ${['botanic', 'christmas', 'new-year', 'new-year-blue'].includes(palette) ? '' : 'bg-sidebar-bg'}`}>
       {palette === 'halloween' && <HalloweenFX />}
-      {palette === 'christmas' && <ChristmasFX />}
-      {palette === 'new-year' && <NewYearFX />}
+      {palette === 'christmas' && <ChristmasFX light={theme === 'light'} />}
+      {isNewYear(palette) && <NewYearFX skin={palette} light={theme === 'light'} />}
       {palette === 'botanic' && <BotanicFX />}
       {/* Title bar across the window: traffic lights, where you are, Butler (ui-preview-butler.html). */}
       <div className="hive-bar drag-region h-[44px] flex-shrink-0 flex items-center gap-2 pl-[88px] pr-3">
         {isLimited(palette) && (
           <span aria-label={`${PALETTE_META[palette].name.slice(3)} limited skin`} title={`Limited skin · until ${SEASONS[palette].until} · Settings › Theme palette to switch back`}
-            className={`no-drag flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${BADGE_LOOK[palette]}`}>{palette === 'new-year' ? <NewYearBadge /> : SEASONS[palette].badge}</span>
+            className={`no-drag flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${BADGE_LOOK[palette]}`}>{isNewYear(palette) ? <NewYearBadge /> : SEASONS[palette].badge}</span>
         )}
-        <span className={`${palette === 'christmas' || palette === 'new-year' ? 'max-w-[45%]' : 'flex-1'} min-w-0 truncate text-[12px] font-medium text-text-muted`} aria-label="Location">
+        <span className={`${palette === 'christmas' || isNewYear(palette) ? 'max-w-[45%]' : 'flex-1'} min-w-0 truncate text-[12px] font-medium text-text-muted`} aria-label="Location">
           {[selectedProject?.name, selectedAgent?.name].filter(Boolean).join(' / ')}
         </span>
-        {palette === 'christmas' && <FairyLights />}
-        {palette === 'new-year' && <GoldGarland />}
+        {palette === 'christmas' && <FairyLights light={theme === 'light'} />}
+        {isNewYear(palette) && <GoldLights skin={palette} light={theme === 'light'} />}
         {butlerButton}
       </div>
       <div className="hive-frame flex flex-1 min-h-0 pr-2.5 pb-2.5">
