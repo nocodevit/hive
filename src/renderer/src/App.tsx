@@ -47,8 +47,8 @@ import { NoteTag, NOTE_TAG_COLORS } from './noteTag'
 import { NUDGE_MESSAGE, nudgeTargets } from './nudge'
 import { projectListState } from './projectListState'
 import { HalloweenFX } from './components/HalloweenFX'
-import { ChristmasFX } from './components/ChristmasFX'
-import { FairyLights, GoldGarland } from './components/HolidayStrand'
+import { ChristmasFX, FairyLights } from './components/ChristmasFX'
+import { GoldGarland } from './components/HolidayStrand'
 import { NewYearFX, NewYearBadge } from './components/NewYearFX'
 import { BotanicFX } from './components/BotanicFX'
 import { availablePalettes, seasonTakeover, isLimited, SEASONS, botanicTakeover, type Palette, PALETTE_META, loadPalette, applyPalette, STYLES, type Style, STYLE_META, loadStyle, applyStyle } from './palette'
@@ -94,7 +94,7 @@ function ThemeToggle({ theme, onToggle }: { theme: string; onToggle: () => void 
 
 const BADGE_LOOK = {
   halloween: 'text-[#1a0f00] bg-gradient-to-r from-[#ffb020] to-[#ff8a1f]',
-  christmas: 'text-[#7a0f22] bg-gradient-to-r from-[#fff8ea] to-[#ffdf9a]',
+  christmas: 'font-mono text-white bg-white/10 border border-white/25',
   'new-year': 'text-[#1c1503] bg-gradient-to-r from-[#f3dca0] to-[#d3a951] tabular-nums'
 }
 

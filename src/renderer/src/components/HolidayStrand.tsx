@@ -37,11 +37,6 @@ function Strand({ id, wire, colors, seconds, bulb }: { id: string; wire: string;
   )
 }
 
-export const FairyLights = () => (
-  <Strand id="fairy-lights" wire="#3d6b58" seconds={3.2} colors={['#ffd27a', '#ff6b6b', '#6fe3a5', '#8cc8ff']}
-    bulb={c => <><rect x="-2" y="0" width="4" height="3.4" rx="1" fill="#5b7f6e" /><path d="M0 3C3.6 3 4.4 6 4 8.4C3.6 11 1.6 13 0 14C-1.6 13-3.6 11-4 8.4C-4.4 6-3.6 3 0 3Z" fill={c} opacity=".82" /></>} />
-)
-
 export const GoldGarland = () => (
   <Strand id="gold-garland" wire="#8a7440" seconds={4} colors={['#f3dca0', '#aab6ff']}
     bulb={c => <><path d="M0 0V4" stroke="#8a7440" /><path d="M0 3.4C.7 6.6 1.6 7.4 4.6 8.2C1.6 9 .7 9.9 0 13C-.7 9.9-1.6 9-4.6 8.2C-1.6 7.4-.7 6.6 0 3.4Z" fill={c} /></>} />

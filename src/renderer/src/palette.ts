@@ -72,7 +72,7 @@ export type LimitedPalette = 'halloween' | 'christmas' | 'new-year'
 /** [month, day], months from 1. Seasons never overlap. */
 export const SEASONS: Record<LimitedPalette, { from: [number, number]; to: [number, number]; badge: string; until: string }> = {
   halloween: { from: [10, 24], to: [11, 2], badge: '🎃 HALLOWEEN', until: 'Nov 2' },
-  christmas: { from: [12, 20], to: [12, 29], badge: '🎄 CHRISTMAS', until: 'Dec 29' },
+  christmas: { from: [12, 20], to: [12, 29], badge: 'CHRISTMAS', until: 'Dec 29' },
   'new-year': { from: [12, 30], to: [1, 5], badge: '🎆 NEW YEAR', until: 'Jan 5' }
 }
 const beforeKey = (p: LimitedPalette) => `hive:palette-before-${p}`
@@ -210,8 +210,8 @@ export const PALETTE_META: Record<Palette, PaletteMeta> = {
   christmas: {
     id: 'christmas',
     name: '🎄 Christmas',
-    swatch: '#c8243a',
-    tagline: 'Limited · red velvet, evergreen + gold · a snowy village, fairy lights, a gift to send · until Dec 29',
+    swatch: '#2ee6a6',
+    tagline: 'Limited · emerald and rose aurora on ink · a tree of light, fine snow, a gift to send · until Dec 29',
   },
   'new-year': {
     id: 'new-year',

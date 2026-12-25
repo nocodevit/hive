@@ -53,7 +53,7 @@ test.afterAll(async () => {
 test('Christmas: goes on by itself; snow stays behind the app; the gift sends', async () => {
   await openOn('2026-12-25T10:00:00')
   await expect.poll(palette).toBe('christmas')
-  await expect(page.getByLabel('Christmas limited skin')).toHaveText('🎄 CHRISTMAS')
+  await expect(page.getByLabel('Christmas limited skin')).toHaveText('CHRISTMAS')
   await expect(page.getByTestId('fairy-lights')).toBeVisible()
 
   await page.getByRole('button', { name: 'Expand Workshop' }).click()
@@ -70,11 +70,11 @@ test('Christmas: goes on by itself; snow stays behind the app; the gift sends', 
   if (process.env.HOLIDAY_SHOTS) await page.screenshot({ path: join(process.env.HOLIDAY_SHOTS, 'gift-open.png'), clip: { x: box!.x - 60, y: box!.y - 50, width: 130, height: 100 } })
   await expect(page.getByText('All 42 tests pass.')).toBeVisible({ timeout: 15000 })
   await page.evaluate(() => (window as any).__hiveSleigh())
-  await expect(page.getByText('🎅')).toBeVisible()
-  await expect.poll(() => page.getByText('🎅').boundingBox().then(b => b!.x)).toBeLessThan(900)
+  await expect(page.getByTestId('sleigh')).toBeAttached()
   await shot('christmas-chat')
+  await expect(page.getByTestId('sleigh')).toHaveCount(0)
   // Whatever is drawn never takes a click.
-  expect(await page.getByTestId('christmas-fx').evaluate(n => [...n.querySelectorAll('div, i, svg, b')].filter(e => (e as HTMLElement).className !== '' && getComputedStyle(e).pointerEvents !== 'none').length)).toBe(0)
+  expect(await page.getByTestId('christmas-fx').evaluate(n => [...n.querySelectorAll('div, i, svg, canvas')].filter(e => (e as HTMLElement).className !== '' && getComputedStyle(e).pointerEvents !== 'none').length)).toBe(0)
 })
 
 test('the season changes while Hive is open: Christmas becomes New Year with a countdown', async () => {
