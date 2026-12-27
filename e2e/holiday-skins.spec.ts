@@ -5,7 +5,7 @@ import { execSync } from 'child_process'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 
-/** 🎄 Christmas (Dec 20 – 29) and 🎆 New Year (Dec 30 – Jan 5), with the page's clock set to the day. */
+/** 🎄 Christmas (Dec 20 – 26) and 🎆 New Year (Dec 27 – Jan 5), with the page's clock set to the day. */
 
 const PROJECT = join(__dirname, '..')
 let app: ElectronApplication, page: Page, root: string
@@ -89,12 +89,12 @@ test('Christmas: goes on by itself; snow stays behind the app; the gift sends', 
 })
 
 test('the season changes while Hive is open: Christmas becomes New Year with a countdown', async () => {
-  await openOn('2026-12-29T23:59:30')
+  await openOn('2026-12-26T23:59:30')
   await expect.poll(palette).toBe('christmas')
-  await page.clock.setSystemTime(new Date('2026-12-30T00:00:10'))
+  await page.clock.setSystemTime(new Date('2026-12-27T00:00:10'))
   await page.clock.runFor(61_000)
   await expect.poll(palette).toBe('new-year')
-  await expect(page.getByLabel('New Year Rose Gold limited skin')).toHaveText(/^2027 in 1d 2\dh/)
+  await expect(page.getByLabel('New Year Rose Gold limited skin')).toHaveText(/^2027 in 4d 2\dh/)
   await page.clock.resume()
   await page.getByText('Holly', { exact: true }).first().or(page.getByRole('button', { name: 'Expand Workshop' })).first().click()
   await page.getByText('Holly', { exact: true }).first().click()
@@ -120,7 +120,7 @@ test('New Year in ice blue and gold is one click away in Settings', async () => 
   await expect.poll(palette).toBe('new-year-blue')
   await shot('settings')
   await page.getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(page.getByLabel('New Year Ice Gold limited skin')).toHaveText(/^2027 in 1d 2\dh/)
+  await expect(page.getByLabel('New Year Ice Gold limited skin')).toHaveText(/^2027 in 4d 2\dh/)
   await page.evaluate(() => (window as any).__hiveFireworks())
   await page.evaluate(() => new Promise(r => setTimeout(r, 1500)))
   await page.getByPlaceholder(/给 Holly 发消息/).fill('Happy new year').catch(() => {})

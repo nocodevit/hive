@@ -75,9 +75,9 @@ export type LimitedPalette = 'halloween' | 'christmas' | NewYearPalette
 /** [month, day], months from 1. Seasons never overlap; the first skin listed for a season is the one that goes on. */
 export const SEASONS: Record<LimitedPalette, { from: [number, number]; to: [number, number]; badge: string; until: string }> = {
   halloween: { from: [10, 24], to: [11, 2], badge: '🎃 HALLOWEEN', until: 'Nov 2' },
-  christmas: { from: [12, 20], to: [12, 29], badge: 'CHRISTMAS', until: 'Dec 29' },
-  'new-year': { from: [12, 30], to: [1, 5], badge: 'NEW YEAR', until: 'Jan 5' },
-  'new-year-blue': { from: [12, 30], to: [1, 5], badge: 'NEW YEAR', until: 'Jan 5' }
+  christmas: { from: [12, 20], to: [12, 26], badge: 'CHRISTMAS', until: 'Dec 26' },
+  'new-year': { from: [12, 27], to: [1, 5], badge: 'NEW YEAR', until: 'Jan 5' },
+  'new-year-blue': { from: [12, 27], to: [1, 5], badge: 'NEW YEAR', until: 'Jan 5' }
 }
 const beforeKey = (p: LimitedPalette) => `hive:palette-before-${isNewYear(p) ? 'new-year' : p}`
 
@@ -93,7 +93,7 @@ export function inSeason(p: LimitedPalette, now = new Date()): boolean {
 
 const seasonNow = (now: Date) => (Object.keys(SEASONS) as LimitedPalette[]).find(p => inSeason(p, now))
 
-/** The year a New Year skin is about: 2027 from Dec 30, 2026 on. */
+/** The year a New Year skin is about: 2027 from Dec 27, 2026 on. */
 export function newYearOf(now = new Date()): number {
   return now.getFullYear() + (now.getMonth() === 11 ? 1 : 0)
 }
@@ -215,7 +215,7 @@ export const PALETTE_META: Record<Palette, PaletteMeta> = {
     id: 'christmas',
     name: '🎄 Christmas',
     swatch: '#2ee6a6',
-    tagline: 'Limited · emerald and rose aurora, ink or frosted white · a tree of light, fine snow, a gift to send · until Dec 29',
+    tagline: 'Limited · emerald and rose aurora, ink or frosted white · a tree of light, fine snow, a gift to send · until Dec 26',
   },
   'new-year': {
     id: 'new-year',

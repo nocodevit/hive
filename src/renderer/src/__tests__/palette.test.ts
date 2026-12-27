@@ -123,9 +123,9 @@ describe('🎄 Christmas and 🎆 New Year', () => {
   beforeEach(() => localStorage.clear())
   const day = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h)
 
-  it('seasons: Dec 20 – 29, then Dec 30 – Jan 5; on any day at most one season', () => {
-    expect([[12, 19], [12, 20], [12, 29], [12, 30]].map(([m, d]) => inSeason('christmas', day(2026, m, d)))).toEqual([false, true, true, false])
-    expect([day(2026, 12, 29, 23), day(2026, 12, 30, 0), day(2027, 1, 5, 23), day(2027, 1, 6, 0)].map(d => inSeason('new-year', d))).toEqual([false, true, true, false])
+  it('seasons: Dec 20 – 26, then Dec 27 – Jan 5; on any day at most one season', () => {
+    expect([[12, 19], [12, 20], [12, 26], [12, 27]].map(([m, d]) => inSeason('christmas', day(2026, m, d)))).toEqual([false, true, true, false])
+    expect([day(2026, 12, 26, 23), day(2026, 12, 27, 0), day(2027, 1, 5, 23), day(2027, 1, 6, 0)].map(d => inSeason('new-year', d))).toEqual([false, true, true, false])
     for (let i = 0; i < 365; i++) {
       const on = new Set((Object.keys(SEASONS) as (keyof typeof SEASONS)[]).filter(p => inSeason(p, day(2026, 1, 1 + i))).map(p => SEASONS[p].until))
       expect(on.size).toBeLessThanOrEqual(1)
@@ -135,14 +135,14 @@ describe('🎄 Christmas and 🎆 New Year', () => {
   it('Christmas hands over to New Year, and New Year back to what the owner had before both', () => {
     applyPalette(seasonTakeover('botanic', day(2026, 12, 25)))
     expect(loadPalette(day(2026, 12, 25))).toBe('christmas')
-    applyPalette(seasonTakeover(loadPalette(day(2026, 12, 30)), day(2026, 12, 30)))
+    applyPalette(seasonTakeover(loadPalette(day(2026, 12, 27)), day(2026, 12, 27)))
     expect(loadPalette(day(2026, 12, 31))).toBe('new-year')
     expect(loadPalette(day(2027, 1, 6))).toBe('botanic')
   })
 
   it('Ice Gold picked in Settings stays for the season, then hands back the same palette', () => {
-    applyPalette(seasonTakeover('botanic', day(2026, 12, 30)))
-    expect(availablePalettes(day(2026, 12, 30))).toEqual(expect.arrayContaining(['new-year', 'new-year-blue']))
+    applyPalette(seasonTakeover('botanic', day(2026, 12, 27)))
+    expect(availablePalettes(day(2026, 12, 27))).toEqual(expect.arrayContaining(['new-year', 'new-year-blue']))
     applyPalette('new-year-blue')
     expect(seasonTakeover(loadPalette(day(2027, 1, 2)), day(2027, 1, 2))).toBe('new-year-blue')
     expect(loadPalette(day(2027, 1, 6))).toBe('botanic')
@@ -151,10 +151,11 @@ describe('🎄 Christmas and 🎆 New Year', () => {
   it('switched off by the owner on Dec 31, New Year stays off on Jan 1', () => {
     expect(seasonTakeover('botanic', day(2026, 12, 31))).toBe('new-year')
     expect(seasonTakeover('tech-blue', day(2027, 1, 1))).toBe('tech-blue')
-    expect([newYearOf(day(2026, 12, 30)), newYearOf(day(2027, 1, 1))]).toEqual([2027, 2027])
+    expect([newYearOf(day(2026, 12, 27)), newYearOf(day(2027, 1, 1))]).toEqual([2027, 2027])
   })
 
   it('counts down to midnight', () => {
+    expect(newYearText(day(2026, 12, 27, 20))).toBe('2027 in 4d 4h')
     expect(newYearText(day(2026, 12, 30, 20))).toBe('2027 in 1d 4h')
     expect(newYearText(new Date(2026, 11, 31, 21, 30))).toBe('2027 in 2h 30m')
     expect(newYearText(new Date(2026, 11, 31, 23, 50, 1))).toBe('2027 in 09:59')

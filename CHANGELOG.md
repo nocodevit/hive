@@ -7,6 +7,16 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.50.1] — 2026-12-27
+
+##### Holiday skins
+
+- **New Year starts today.** Rose Gold goes on by itself, with the countdown to 2027 in the top bar. It stays through January 5, then your own theme comes back.
+- **Ice Gold** is in Settings › Theme palette.
+- Christmas is over for this year. It now runs December 20 to 26.
+
+---
+
 ## [2.50.0] — 2026-12-25
 
 ##### Holiday skins
