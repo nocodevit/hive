@@ -80,7 +80,7 @@ test('shows who needs a decision, who works and what was said', async () => {
   await expect(page.getByText('needs you', { exact: true })).toHaveCount(3, { timeout: 15000 })
   await shot('desk-dark')
   await page.emulateMedia({ colorScheme: 'light' })
-  for (const [skin, theme] of [['', 'light'], ['new-year', 'dark'], ['new-year', 'light'], ['new-year-blue', 'dark']]) {
+  for (const [skin, theme] of [['', 'light'], ['new-year', 'dark'], ['new-year', 'light'], ['new-year-blue', 'dark'], ['new-year-blue', 'light']]) {
     await page.evaluate(([s, t]) => { const r = document.documentElement; s ? r.setAttribute('data-palette', s) : r.removeAttribute('data-palette'); r.dataset.theme = t }, [skin, theme])
     await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))))
     await shot(`desk-${skin || 'violet'}-${theme}`)
