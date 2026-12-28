@@ -163,8 +163,10 @@ Source of truth: `ui-preview-unified.html` (scheme B, approved 2026-10-09).
 - Both styles (Accent, Prime) work with every palette.
 - Status colors only on small dots.
 
+- `--status-working` is green in every skin; a skin never recolors it (gold or pink there reads as another state).
 - 🎆 New Year Rose Gold: surfaces and buttons are pink or gold, never a color mixed from the two (it turns orange).
   A gradient between them is fine on small details and passes through near-white.
+  Gold stays bright (champagne): never darkened or faded, that reads as brown.
 
 ## Border Radius
 
@@ -283,9 +285,10 @@ Patterns in use: list rows (`row`: fade+scale in, siblings slide), menus (`popov
 3-column resizable: Projects | Agents | Content (terminal/editor/dashboard)
 
 ### Overview (decision desk)
-- Top: Decide — one card per agent that is blocked (question, permission) plus one for Butler's approvals; answered in place
+- Top: Decide — one row per agent that is blocked (question, permission) plus one for Butler's approvals; answered in place
 - Left: Activity, newest first — Working, Replied, Earlier; what the agent was told, what it said last
 - Right: the hive — one cell per agent, honey = context used, filled = needs a decision, rim = replied / working
+- One set of columns (`.ov-row`: face, who, what, state, time) for Decide and Activity; Decide and the hive start on the same line
 - Rows come from main's `viewAgents()`, shared with Remote View
 
 ### Dashboard

@@ -16,8 +16,8 @@ const DAY = { light: true, veil: '255,255,255', card: '#ffffff', composer: '#fff
 const LOOKS: Record<NewYearPalette, { dark: Look; light: Look }> = {
   // Owner's rule: pink and gold, never a color mixed from them. Surfaces, glows and buttons are one or the other; a gradient between them passes through near-white, so no orange shows.
   'new-year': {
-    dark: { ...NIGHT, a: '255,138,190', b: '255,138,190', cream: '244,208,104', spark: '255,214,234', year: '244,208,104', glowA: '236,64,150', glowB: '236,64,150', far: '236,64,150', dust: '244,214,130', core: '255,252,240', line: '255,236,246', ground: '#120c11', card: '#150e13', composer: '#130c11', muted: '#bfaab6', base: '#090508' },
-    light: { ...DAY, a: '214,58,130', b: '214,58,130', cream: '178,132,14', spark: '236,120,176', year: '178,132,14', glowA: '255,150,200', glowB: '255,150,200', far: '255,150,200', line: '96,34,66', ground: '#fffcfe', muted: '#7c6070', base: '#fdf0f6', ink: '#43203a', dust: '188,146,40', core: '178,132,14' }
+    dark: { ...NIGHT, a: '255,138,190', b: '255,138,190', cream: '255,222,125', spark: '255,214,234', year: '255,222,125', glowA: '236,64,150', glowB: '236,64,150', far: '236,64,150', dust: '255,236,180', core: '255,252,240', line: '255,236,246', ground: '#120c11', card: '#150e13', composer: '#130c11', muted: '#bfaab6', base: '#090508' },
+    light: { ...DAY, a: '214,58,130', b: '214,58,130', cream: '250,190,40', spark: '236,120,176', year: '250,190,40', glowA: '255,150,200', glowB: '255,150,200', far: '255,150,200', line: '96,34,66', ground: '#fffcfe', muted: '#7c6070', base: '#fdf0f6', ink: '#43203a', dust: '255,206,70', core: '255,206,70' }
   },
   'new-year-blue': {
     dark: { ...NIGHT, a: '158,214,255', b: '255,213,142', cream: '255,240,212', spark: '176,190,255', glowA: '70,160,255', glowB: '255,186,84', far: '90,120,255', line: '232,244,255', ground: '#0a1018', card: '#0c121b', composer: '#0b1119', muted: '#aabccd', base: '#04080e' },
@@ -43,7 +43,9 @@ const css = (skin: NewYearPalette, l: Look) => glassCss({
   radial-gradient(520px 520px at 104% 78%, rgba(${l.far},.36), transparent 72%),
   ${l.base}`
 }) + (l.year ? `
-[data-palette='${skin}'] .hive-composer { background: linear-gradient(${l.composer}, ${l.composer}) padding-box, conic-gradient(from var(--hg-turn), rgb(${l.a}), ${PALE} 25%, rgb(${l.year}) 50%, ${PALE} 75%, rgb(${l.a})) border-box !important }` : '') + `
+[data-palette='${skin}'] .hive-composer { background: linear-gradient(${l.composer}, ${l.composer}) padding-box, conic-gradient(from var(--hg-turn), rgb(${l.a}), ${PALE} 25%, rgb(${l.year}) 50%, ${PALE} 75%, rgb(${l.a})) border-box !important }
+.hg-led i { background: radial-gradient(circle, ${l.light ? 'rgb(var(--c))' : '#fff'} 0, rgb(var(--c)) 1.8px, transparent 2.8px) calc(var(--k) * 32px) 50% / 96px 24px repeat-x; animation-name: nfx-led }
+@keyframes nfx-led { 0%, 100% { opacity: 1 } 50% { opacity: .75 } }` : '') + `
 [data-palette='${skin}'] { --ny-a: ${l.a}; --ny-b: ${l.b}; --ny-cream: ${l.cream}; --ny-spark: ${l.spark}; --ny-face: ${l.year ? `linear-gradient(135deg, rgb(${l.a}) 22%, ${PALE} 52%, rgb(${l.year}) 82%)` : `linear-gradient(135deg, rgb(${l.cream}), rgb(${l.a}) 50%, rgb(${l.b}))`} }
 .nfx-dust { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-image: ${dust(l)}; background-size: 340px 340px }
 .nfx-sky { position: fixed; inset: 0; z-index: 9990; width: 100%; height: 100%; pointer-events: none }
@@ -161,8 +163,8 @@ function drawYear(g: CanvasRenderingContext2D, now: number, points: Point[], l: 
     const depth = q.x * sin + q.z * cos, near = Math.max(0, Math.min(1, (depth + 60) / 120)), s = 1 + depth / 480
     const x = W / 2 + (q.x * cos - q.z * sin) * s, y = MID + q.y * s
     const lit = q.big ? 0.55 + 0.45 * Math.sin(now / 600 + q.p) : 0.82
-    if (q.big) { g.fillStyle = `rgba(${of(q.c)},${0.2 * lit})`; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill() }
-    g.fillStyle = `rgba(${of(q.c)},${(l.light ? 0.85 + near * 0.15 : 0.55 + near * 0.45) * lit})`
+    if (q.big && !l.year) { g.fillStyle = `rgba(${of(q.c)},${0.2 * lit})`; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill() }
+    g.fillStyle = `rgba(${of(q.c)},${l.year ? 0.9 + near * 0.1 : (l.light ? 0.85 + near * 0.15 : 0.55 + near * 0.45) * lit})`
     g.beginPath(); g.arc(x, y, (q.big ? 1.5 : l.light ? 1.15 : 0.95) * (0.75 + near * 0.45), 0, 7); g.fill()
     // Its reflection on the floor.
     g.fillStyle = `rgba(${of(q.c)},${0.09 * lit})`

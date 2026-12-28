@@ -25,6 +25,10 @@ const openOn = async (iso: string) => {
   await page.clock.setSystemTime(new Date(iso))
   await page.reload()
   await expect(page.getByText('Workshop').first()).toBeVisible({ timeout: 30000 })
+  // Electron can ignore the emulated scheme on a load and follow this Mac instead.
+  const toDark = page.getByTitle('Switch to dark mode')
+  if (await toDark.isVisible()) await toDark.click()
+  await expect(page.getByTitle('Switch to light mode')).toBeVisible()
 }
 
 test.beforeAll(async () => {

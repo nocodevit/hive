@@ -68,6 +68,14 @@ test('shows who needs a decision, who works and what was said', async () => {
   await expect(activity.getByText('Make product search faster')).toBeVisible()
   await expect(activity.getByText(/Login works again/)).toBeVisible()
   await expect(page.getByRole('region', { name: 'Hive' }).getByRole('button', { name: /^Holly, Shop, Needs you/ })).toBeVisible()
+  // One grid: who / what / time start at the same x in every row, faces are square, both columns start on one line.
+  const lines = () => page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.ov-row')].map(r => [...r.children].filter(c => getComputedStyle(c).position !== 'absolute').map(c => c.getBoundingClientRect()))
+    const x = (i: number) => new Set(rows.map(r => Math.round(r[i].left))).size
+    const top = (n: string) => Math.round(document.querySelector(`section[aria-label="${n}"]`)!.getBoundingClientRect().top)
+    return { rows: rows.length, x: [x(0), x(1), x(2)], end: new Set(rows.map(r => Math.round(r[4].right))).size, square: rows.every(r => Math.round(r[0].width) === 28 && Math.round(r[0].height) === 28), level: top('Decide') === top('Hive') }
+  })
+  await expect.poll(lines).toEqual({ rows: 4, x: [1, 1, 1], end: 1, square: true, level: true })
   // The sidebar says the same: Holly and Robin ask (their turns are still on), Suki replied.
   await expect(page.getByText('needs you', { exact: true })).toHaveCount(3, { timeout: 15000 })
   await shot('desk-dark')

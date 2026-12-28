@@ -132,25 +132,23 @@ export function OverviewPage(p: OverviewPageProps) {
             </button>
           </div>
 
-          <section aria-label="Decide">
-            <Head title="Decide" count={total} hot />
-            {total === 0
-              ? <div className="rounded-xl border border-border-subtle px-4 py-3 text-[13px] text-text-muted">{rows ? 'Nothing to decide' : 'Loading…'}</div>
-              : (
-                <div className="grid gap-3 items-start" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 380px), 1fr))' }}>
-                  <AnimatePresence initial={false} mode="popLayout">
-                    {decide.map(({ a }) => (
-                      <motion.div key={`${a.agentId}:${a.question?.requestId ?? a.permissions[0]?.requestId ?? 'ask'}`} {...rowMotion}>
-                        <DecideCard a={a} agent={agentOf(a.agentId)} onOpen={() => open(a.agentId)} onDone={refresh} />
-                      </motion.div>
-                    ))}
-                    {cards.length > 0 && <motion.div key="approve" {...rowMotion}><ApproveCard cards={cards} onOpen={() => p.onOpenButler('approve')} /></motion.div>}
-                  </AnimatePresence>
-                </div>
-              )}
-          </section>
-
           <div className="ov-body">
+            <div className="min-w-0 space-y-5">
+            <section aria-label="Decide">
+              <Head title="Decide" count={total} hot />
+              <div className={`${PANEL} ${total ? 'border-[var(--ask-line,color-mix(in_srgb,var(--status-waiting)_45%,transparent))]' : 'border-border'}`}>
+                {total === 0 && <p className="px-4 py-3 text-[13px] leading-5 text-text-muted">{rows ? 'Nothing to decide' : 'Loading…'}</p>}
+                <AnimatePresence initial={false} mode="popLayout">
+                  {decide.map(({ a }) => (
+                    <motion.div key={`${a.agentId}:${a.question?.requestId ?? a.permissions[0]?.requestId ?? 'ask'}`} {...rowMotion}>
+                      <DecideRow a={a} agent={agentOf(a.agentId)} onOpen={() => open(a.agentId)} onDone={refresh} />
+                    </motion.div>
+                  ))}
+                  {cards.length > 0 && <motion.div key="approve" {...rowMotion}><ApproveRow cards={cards} onOpen={() => p.onOpenButler('approve')} /></motion.div>}
+                </AnimatePresence>
+              </div>
+            </section>
+
             <section aria-label="Activity" className="min-w-0 space-y-5">
               {of('working').length > 0 && <Group title="Working" count={of('working').length}>{of('working').map(line)}</Group>}
               {of('replied').length > 0 && (
@@ -167,6 +165,7 @@ export function OverviewPage(p: OverviewPageProps) {
               )}
               {rows && !of('working').length && !of('replied').length && !recent.length && <Group title="Activity" count={0}><div className="px-4 py-3 text-[13px] text-text-muted">No activity today</div></Group>}
             </section>
+            </div>
             <Hive all={all} onOpen={open} />
           </div>
         </div>
@@ -175,8 +174,9 @@ export function OverviewPage(p: OverviewPageProps) {
   )
 }
 
+const PANEL = 'rounded-2xl bg-bg-secondary border divide-y divide-border-subtle overflow-hidden'
 const Head = ({ title, count, hot, action }: { title: string; count: number; hot?: boolean; action?: ReactNode }) => (
-  <div className="flex items-center gap-2 mb-2 px-1">
+  <div className="flex items-center gap-2 mb-2 h-5">
     <h2 className="text-[13px] font-heading font-semibold text-text-primary">{title}</h2>
     <span className={`font-mono text-[12px] tabular-nums ${hot && count ? 'text-status-waiting font-semibold' : 'text-text-muted'}`}>{count}</span>
     <span className="ml-auto">{action}</span>
@@ -185,21 +185,33 @@ const Head = ({ title, count, hot, action }: { title: string; count: number; hot
 const Group = ({ title, count, action, children }: { title: string; count: number; action?: ReactNode; children: ReactNode }) => (
   <div>
     <Head title={title} count={count} action={action} />
-    <div className="rounded-2xl bg-bg-secondary border border-border divide-y divide-border-subtle overflow-hidden">{children}</div>
+    <div className={`${PANEL} border-border`}>{children}</div>
   </div>
 )
 
 const Face = ({ agent, loop, size }: { agent?: Agent; loop?: boolean; size: number }) => agent
-  ? <AvatarPreview config={agent.avatar} size={size} loopBusy={loop} />
+  ? <span className="block flex-shrink-0" style={{ width: size, height: size }}><AvatarPreview config={agent.avatar} size={size} loopBusy={loop} /></span>
   : <span className="grid place-items-center rounded-lg bg-accent-subtle flex-shrink-0" style={{ width: size, height: size, fontSize: size * 0.55 }} aria-hidden>🤵</span>
+
+/** Every row of the page has these columns: face, who, what, state, time. */
+const Who = ({ name, project, onProject }: { name: string; project?: string; onProject?: () => void }) => (
+  <div className="min-w-0">
+    <b className="block text-[14px] leading-5 font-heading font-semibold text-text-primary truncate" title={name}>{name}</b>
+    {project && (onProject
+      ? <button onClick={onProject} title={`Open ${project}`} className="relative block max-w-full text-[12px] leading-5 text-text-muted hover:text-text-primary truncate cursor-pointer">{project}</button>
+      : <span className="block text-[12px] leading-5 text-text-muted truncate">{project}</span>)}
+  </div>
+)
+const Told = ({ task }: { task: string }) => <p className="text-[13px] leading-5 text-text-muted truncate" title={task}>You: <span className="text-text-secondary">{task}</span></p>
+const When = ({ ms }: { ms: number }) => <time className="font-mono text-[12px] leading-5 text-text-muted text-right whitespace-nowrap">{ago(ms)}</time>
+const LINK = 'justify-self-end text-[12px] leading-5 whitespace-nowrap font-medium text-accent hover:text-accent-hover cursor-pointer'
 
 // ── Decide ──────────────────────────────────────────────────────────
 
-const CARD = 'rounded-2xl bg-bg-secondary border border-[color-mix(in_srgb,var(--status-waiting)_45%,transparent)] p-4'
 const MAIN = 'px-3.5 py-1.5 rounded-lg bg-accent text-text-on-purple text-[13px] font-semibold hover:bg-accent-hover disabled:opacity-50 disabled:cursor-default cursor-pointer transition-colors'
 const SIDE = 'px-3.5 py-1.5 rounded-lg bg-bg-hover text-text-secondary text-[13px] font-medium hover:text-text-primary disabled:opacity-50 cursor-pointer transition-colors'
 
-function DecideCard({ a, agent, onOpen, onDone }: { a: ViewAgent; agent?: Agent; onOpen: () => void; onDone: () => Promise<void> }) {
+function DecideRow({ a, agent, onOpen, onDone }: { a: ViewAgent; agent?: Agent; onOpen: () => void; onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const act = async (call: () => Promise<{ ok: boolean; error?: string }>) => {
@@ -212,30 +224,27 @@ function DecideCard({ a, agent, onOpen, onDone }: { a: ViewAgent; agent?: Agent;
   }
   const perm = a.permissions[0], more = a.permissions.length - 1
   return (
-    <article className={CARD} aria-label={`${a.agent} needs you`}>
-      <header className="flex items-center gap-2.5 mb-2.5">
-        <Face agent={agent} size={28} />
-        <b className="text-[14px] font-heading font-semibold text-text-primary truncate">{a.agent}</b>
-        <span className="text-[12px] text-text-muted truncate">{a.project}</span>
-        <time className="ml-auto font-mono text-[12px] text-status-waiting whitespace-nowrap">{ago(a.updatedAt)}</time>
-      </header>
-      {a.question ? <Ask q={a.question} busy={busy} onAnswer={v => void act(() => window.api.overview.answer(a.agentId, a.question!.requestId, v))} />
-        : perm ? (
-          <>
-            <p className="text-[15px] font-semibold text-text-primary">Allow {perm.tool}?</p>
-            {perm.hint && <pre className="mt-2 px-3 py-2 rounded-lg bg-bg-primary font-mono text-[12px] text-text-secondary whitespace-pre-wrap break-all line-clamp-4" title={perm.hint}>{perm.hint}</pre>}
-            <div className="flex items-center gap-2 mt-3">
-              <button className={MAIN} disabled={busy} onClick={() => void act(() => window.api.overview.permit(a.agentId, perm.requestId, true))}>Allow</button>
-              <button className={SIDE} disabled={busy} onClick={() => void act(() => window.api.overview.permit(a.agentId, perm.requestId, false))}>Deny</button>
-              {more > 0 && <span className="text-[12px] text-text-muted">+{more} more</span>}
-            </div>
-          </>
-        ) : <p className="text-[15px] font-semibold text-text-primary line-clamp-3">{a.ask}</p>}
-      {error && <p role="alert" className="mt-2 text-[12px] text-status-danger">{error}</p>}
-      <footer className="flex items-center gap-3 mt-3 pt-2.5 border-t border-border-subtle text-[12px] text-text-muted">
-        <span className="truncate" title={a.task}>{a.task}</span>
-        <button onClick={onOpen} className="ml-auto whitespace-nowrap font-medium text-accent hover:text-accent-hover cursor-pointer">Open chat</button>
-      </footer>
+    <article className="ov-row" aria-label={`${a.agent} needs you`}>
+      <Face agent={agent} size={28} />
+      <Who name={a.agent} project={a.project} />
+      <div className="min-w-0">
+        {a.task && <Told task={a.task} />}
+        {a.question ? <Ask q={a.question} busy={busy} onAnswer={v => void act(() => window.api.overview.answer(a.agentId, a.question!.requestId, v))} />
+          : perm ? (
+            <>
+              <p className="text-[15px] leading-6 font-semibold text-text-primary">Allow {perm.tool}?</p>
+              {perm.hint && <pre className="mt-2 px-3 py-2 rounded-lg bg-bg-primary font-mono text-[12px] text-text-secondary whitespace-pre-wrap break-all line-clamp-4" title={perm.hint}>{perm.hint}</pre>}
+              <div className="flex items-center gap-2 mt-2">
+                <button className={MAIN} disabled={busy} onClick={() => void act(() => window.api.overview.permit(a.agentId, perm.requestId, true))}>Allow</button>
+                <button className={SIDE} disabled={busy} onClick={() => void act(() => window.api.overview.permit(a.agentId, perm.requestId, false))}>Deny</button>
+                {more > 0 && <span className="text-[12px] text-text-muted">+{more} more</span>}
+              </div>
+            </>
+          ) : <p className="text-[15px] leading-6 font-semibold text-text-primary line-clamp-3">{a.ask}</p>}
+        {error && <p role="alert" className="mt-2 text-[12px] text-status-danger">{error}</p>}
+      </div>
+      <button onClick={onOpen} className={LINK}>Open chat</button>
+      <When ms={a.updatedAt} />
     </article>
   )
 }
@@ -261,8 +270,8 @@ function Ask({ q, busy, onAnswer }: { q: NonNullable<ViewAgent['question']>; bus
     <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (ready && !busy) onAnswer(answers) }}>
       {q.questions.map((x, i) => (
         <fieldset key={i} className="min-w-0">
-          <legend className="text-[15px] font-semibold text-text-primary mb-2 break-words">{x.question}</legend>
-          <div className="grid gap-1.5">
+          <legend className="text-[15px] leading-6 font-semibold text-text-primary mb-2 break-words">{x.question}</legend>
+          <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))' }}>
             {x.options.map(o => (
               <button key={o.label} type="button" disabled={busy} aria-pressed={quick ? undefined : picks[i].includes(o.label)} onClick={() => pick(i, o.label)} title={o.description}
                 className={`text-left px-3 py-1.5 rounded-lg border transition-colors cursor-pointer disabled:opacity-50 ${picks[i].includes(o.label) ? 'border-accent bg-accent-subtle' : 'border-border bg-bg-primary hover:border-accent'}`}>
@@ -273,7 +282,7 @@ function Ask({ q, busy, onAnswer }: { q: NonNullable<ViewAgent['question']>; bus
           </div>
           <input value={own[i]} maxLength={2000} disabled={busy} placeholder="Or type your own answer" aria-label={`Your own answer: ${x.question}`}
             onChange={e => { const v = e.target.value; setOwn(put(own, i, v)); if (!x.multiSelect && v.trim()) setPicks(put(picks, i, [])) }}
-            className="mt-1.5 w-full px-3 py-1.5 rounded-lg border border-border bg-bg-primary text-[13px] text-text-primary placeholder:text-text-muted outline-none focus:border-accent" />
+            className="mt-2 w-full px-3 py-1.5 rounded-lg border border-border bg-bg-primary text-[13px] text-text-primary placeholder:text-text-muted outline-none focus:border-accent" />
         </fieldset>
       ))}
       {(!quick || ready) && <button type="submit" className={MAIN} disabled={!ready || busy}>{busy ? 'Sending…' : 'Answer'}</button>}
@@ -281,22 +290,22 @@ function Ask({ q, busy, onAnswer }: { q: NonNullable<ViewAgent['question']>; bus
   )
 }
 
-function ApproveCard({ cards, onOpen }: { cards: ApprovalCard[]; onOpen: () => void }) {
+function ApproveRow({ cards, onOpen }: { cards: ApprovalCard[]; onOpen: () => void }) {
   const sorted = [...cards].sort((x, y) => Number(needsYou(y)) - Number(needsYou(x)))
   return (
-    <article className={CARD} aria-label="Butler to approve">
-      <header className="flex items-center gap-2.5 mb-2.5">
-        <Face size={28} />
-        <b className="text-[14px] font-heading font-semibold text-text-primary">Butler</b>
-        <span className="text-[12px] text-text-muted">{cards.length} to approve</span>
-      </header>
-      <ul className="space-y-1.5 text-[13px]">
-        {sorted.slice(0, 4).map(c => (
-          <li key={c.id} className="flex gap-2 min-w-0"><b className="font-medium text-text-primary whitespace-nowrap">{nameOf(c)}</b><span className="text-text-muted truncate">{restOf(c) || c.subtitle}</span></li>
-        ))}
-        {cards.length > 4 && <li className="text-[12px] text-text-muted">+{cards.length - 4} more</li>}
-      </ul>
-      <button className={`${MAIN} mt-3`} onClick={onOpen}>Review</button>
+    <article className="ov-row" aria-label="Butler to approve">
+      <Face size={28} />
+      <Who name="Butler" />
+      <div className="min-w-0">
+        <p className="text-[15px] leading-6 font-semibold text-text-primary">{cards.length} to approve</p>
+        <ul className="mt-1 text-[13px] leading-5">
+          {sorted.slice(0, 4).map(c => (
+            <li key={c.id} className="flex gap-2 min-w-0"><b className="font-medium text-text-primary whitespace-nowrap">{nameOf(c)}</b><span className="text-text-muted truncate">{restOf(c) || c.subtitle}</span></li>
+          ))}
+          {cards.length > 4 && <li className="text-text-muted">+{cards.length - 4} more</li>}
+        </ul>
+      </div>
+      <button className={LINK} onClick={onOpen}>Review</button>
     </article>
   )
 }
@@ -305,22 +314,20 @@ function ApproveCard({ cards, onOpen }: { cards: ApprovalCard[]; onOpen: () => v
 
 function ActivityRow({ a, kind, agent, loop, onOpen, onProject, onClose }: { a: ViewAgent; kind: Kind; agent?: Agent; loop: boolean; onOpen: () => void; onProject?: () => void; onClose?: () => void }) {
   return (
-    <div className="group relative flex gap-3 px-4 py-3 hover:bg-bg-hover transition-colors">
+    <div className="ov-row group relative hover:bg-bg-hover transition-colors">
       <button onClick={onOpen} aria-label={`Open ${a.agent}`} className="absolute inset-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent rounded-[inherit]" />
       <Face agent={agent} loop={loop} size={28} />
-      <div className="flex-1 min-w-0">
-        <div className="flex items-baseline gap-2">
-          <b className="text-[14px] font-heading font-semibold text-text-primary truncate">{a.agent}</b>
-          {a.project && <button onClick={onProject} title={`Open ${a.project}`} className="relative text-[12px] text-text-muted hover:text-text-primary truncate cursor-pointer">{a.project}</button>}
-          {a.handoff?.status === 'running' && <span className="text-[11px] font-mono text-text-muted whitespace-nowrap">Handoff · {a.handoff.turns} turns</span>}
-          {onClose && <button onClick={onClose} aria-label={`Close ${a.agent}`} className="relative ml-auto text-[12px] text-text-muted hover:text-status-danger opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer">Close</button>}
-          <span className={`${onClose ? '' : 'ml-auto'} text-[12px] whitespace-nowrap ${TONE[kind]}`}>{a.compacting ? 'Compacting' : LABEL[kind]}</span>
-          <time className="font-mono text-[12px] text-text-muted whitespace-nowrap w-8 text-right">{ago(a.updatedAt)}</time>
-        </div>
-        {a.task && <p className="mt-0.5 text-[13px] text-text-secondary truncate" title={a.task}><span className="text-text-muted">You: </span>{a.task}</p>}
-        {a.reply && <p className={`mt-0.5 text-[13px] text-text-primary break-words ${kind === 'replied' ? 'line-clamp-2' : 'truncate'}`} title={a.reply}>{a.reply}</p>}
-        {!a.task && !a.reply && <p className="mt-0.5 text-[13px] text-text-muted">No task yet</p>}
+      <Who name={a.agent} project={a.project} onProject={onProject} />
+      <div className="min-w-0">
+        {a.task ? <Told task={a.task} /> : !a.reply && <p className="text-[13px] leading-5 text-text-muted">No task yet</p>}
+        {a.reply && <p className={`text-[13px] leading-5 text-text-primary break-words ${kind === 'replied' ? 'line-clamp-2' : 'truncate'}`} title={a.reply}>{a.reply}</p>}
+        {a.handoff?.status === 'running' && <p className="text-[12px] leading-5 font-mono text-text-muted">Handoff · {a.handoff.turns} turns</p>}
       </div>
+      <div className="grid justify-items-end text-[12px] leading-5 whitespace-nowrap">
+        <span className={TONE[kind]}>{a.compacting ? 'Compacting' : LABEL[kind]}</span>
+        {onClose && <button onClick={onClose} aria-label={`Close ${a.agent}`} className="relative text-text-muted hover:text-status-danger opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer">Close</button>}
+      </div>
+      <When ms={a.updatedAt} />
     </div>
   )
 }
@@ -335,13 +342,15 @@ function Hive({ all, onOpen }: { all: { a: ViewAgent; kind: Kind }[]; onOpen: (i
   const fold = on.length > 0 && on.length + off.length > 13
   const list = [...on, ...(fold && !showOff ? [] : off)]
   const butler = all.find(x => x.a.agentId === 'butler')
-  // Rows of 3 and 4; Butler sits in the middle of the first.
+  // Rows of 3, every other one shifted by half a cell; Butler sits in the middle of the first.
   if (butler) list.splice(Math.min(1, list.length), 0, butler)
   const rows: (typeof list)[] = []
-  for (let i = 0, n = 3; i < list.length; i += n, n = 7 - n) rows.push(list.slice(i, i + n))
+  for (let i = 0; i < list.length; i += 3) rows.push(list.slice(i, i + 3))
+  const empty = rows.length * 3 - list.length
   return (
-    <section aria-label="Hive" className="ov-hive rounded-2xl bg-bg-secondary border border-border p-4">
+    <section aria-label="Hive" className="ov-hive">
       <Head title="Hive" count={others.length} />
+      <div className="rounded-2xl bg-bg-secondary border border-border p-4">
       <div className="ov-comb" style={{ '--hex': `url("${hexUrl}")` } as CSSProperties}>
         {rows.map((r, i) => (
           <div key={i}>
@@ -351,10 +360,12 @@ function Hive({ all, onOpen }: { all: { a: ViewAgent; kind: Kind }[]; onOpen: (i
                 <span><b>{a.agent}</b><small>{kind === 'idle' || kind === 'off' ? a.project || LABEL[kind] : LABEL[kind]}</small></span>
               </button>
             ))}
+            {i === rows.length - 1 && Array.from({ length: empty }, (_, k) => <i key={k} className="ov-cell" data-kind="empty" aria-hidden />)}
           </div>
         ))}
       </div>
       {fold && off.length > 0 && <button onClick={() => setShowOff(s => !s)} aria-expanded={showOff} className="mx-auto block text-[12px] text-text-muted hover:text-text-primary cursor-pointer">{showOff ? 'Hide off agents' : `${off.length} off`}</button>}
+      </div>
     </section>
   )
 }

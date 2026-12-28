@@ -273,7 +273,7 @@
     --accent-subtle: #2f1d52;
     --accent-muted: #9b5cff;
 
-    --status-working: #ffb020;
+    --status-working: #5cff90;
     --status-waiting: #9b5cff;
     --status-done: #7a6a99;
     --status-danger: #ff5a3c;
@@ -328,8 +328,10 @@
     --accent-hover: #ffabd1;
     --accent-subtle: #371a29;
     --accent-muted: #d9619a;
-    --status-working: #ff8abe;
-    --status-waiting: #f4d068;
+    --status-waiting: #ffde7d;
+    --ask-fill: linear-gradient(160deg, #fff9e3, #ffe9a6 45%, #ffd45c);
+    --ask-ink: #2b0719;
+    --ask-line: #ffde7d;
     --status-done: #7b6873;
     --status-danger: #ff4d6a;
     --sidebar-bg: #090508;
@@ -355,7 +357,6 @@
     --accent-hover: #c4e6ff;
     --accent-subtle: #163149;
     --accent-muted: #ffd58e;
-    --status-working: #9ed6ff;
     --status-waiting: #ffd58e;
     --status-done: #63778a;
     --status-danger: #ff8478;
@@ -409,9 +410,9 @@
     --accent-hover: #a01f60;
     --accent-subtle: #fde3ef;
     --accent-muted: #d9508f;
-    --status-working: #c22a76;
-    --status-waiting: #8f6a00;
-    --ask-fill: #f2c84b;
+    --status-waiting: #ffc933;
+    --ask-fill: linear-gradient(160deg, #fffaea, #ffe89c 45%, #ffcf45);
+    --ask-line: #ffd35c;
     --ask-ink: #331727;
     --status-done: #9f8897;
     --status-danger: #c81e3e;
@@ -438,7 +439,6 @@
     --accent-hover: #155690;
     --accent-subtle: #dcedfb;
     --accent-muted: #b57c14;
-    --status-working: #1c6cb0;
     --status-waiting: #946208;
     --status-done: #8799aa;
     --status-danger: #c93a2c;
@@ -606,7 +606,7 @@ body {
   --crush-butter: #fbf3f8;
   --crush-sriracha: #ff4d6a;
   --crush-julep: #8fdcb4;
-  --crush-zest: #f4d068;
+  --crush-zest: #ffde7d;
   --crush-malibu: #a9c4ff;
   --crush-dolly: #ff8abe;
   --crush-bok: #9fdccb;
@@ -1184,12 +1184,19 @@ pre .hive-code-copy:hover {
 ::highlight(hive-find) { background-color: rgba(251, 191, 36, 0.35); color: inherit; }
 ::highlight(hive-find-current) { background-color: #f59e0b; color: #1a1128; }
 
+/* Gold that is dark enough to read on white turns brown: there the words are ink, and only dots, rims and cells are gold. */
+[data-palette='new-year'][data-theme='light'] .text-status-waiting { color: var(--text-primary) }
+
 /* ── Overview: the decision desk ─────────────────────────────────────── */
 .ov { container-type: inline-size }
-.ov-body { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 20px; align-items: start }
-@container (max-width: 900px) { .ov-body { grid-template-columns: minmax(0, 1fr) } .ov-hive { order: -1 } }
-.ov-comb { --w: 86px; display: grid; justify-content: center; padding: 4px 0 8px }
-.ov-comb > div { display: flex; gap: 5px; justify-content: center }
+.ov-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start }
+.ov-hive { position: sticky; top: 24px }
+/* One set of columns for every row: face, who, what, state, time. */
+.ov-row { display: grid; grid-template-columns: 28px 116px minmax(0, 1fr) 76px 32px; column-gap: 12px; align-items: start; padding: 12px 16px }
+@container (max-width: 900px) { .ov-body { grid-template-columns: minmax(0, 1fr) } .ov-hive { position: static } }
+.ov-comb { --w: 82px; display: grid; justify-content: center }
+.ov-comb > div { display: flex; gap: 5px; padding-right: calc((var(--w) + 5px) / 2) }
+.ov-comb > div:nth-child(even) { padding: 0 0 0 calc((var(--w) + 5px) / 2) }
 .ov-comb > div + div { margin-top: calc(var(--w) * -.23) }
 .ov-cell { --c: 0%; --tone: var(--accent); position: relative; display: grid; place-items: center; width: var(--w); height: calc(var(--w) * 1.1547); cursor: pointer; color: var(--text-primary); transition: transform 220ms cubic-bezier(.2,.8,.2,1) }
 .ov-cell::before, .ov-cell::after { content: ''; position: absolute; inset: 0; -webkit-mask: var(--hex) center / 100% 100% no-repeat; mask: var(--hex) center / 100% 100% no-repeat }
@@ -1207,6 +1214,9 @@ pre .hive-code-copy:hover {
 .ov-cell[data-kind='replied']::before { background: var(--status-waiting) }
 .ov-cell[data-kind='decide']::before, .ov-cell[data-kind='decide']::after { background: var(--ask-fill, var(--status-waiting)) }
 .ov-cell[data-kind='decide'] :is(b, small) { color: var(--ask-ink, var(--bg-primary)) }
+.ov-cell[data-kind='empty'] { pointer-events: none; opacity: .45 }
+.ov-cell[data-kind='empty']::before { background: var(--border-subtle) }
+.ov-cell[data-kind='empty']::after { background: var(--bg-secondary) }
 .ov-cell[data-kind='off'] { color: var(--text-muted) }
 .ov-cell[data-kind='off']::before { background: var(--border-default) }
 .ov-cell[data-kind='off']::after { background: var(--bg-primary) }

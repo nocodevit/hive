@@ -1,3 +1,5 @@
+import { join } from 'path'
+import { readFileSync } from 'fs'
 // @vitest-environment jsdom
 //
 // Palette module tests — the module is small but load-bearing (settings
@@ -178,5 +180,17 @@ describe('🌿 Botanic takeover', () => {
   it('waits while Halloween is in season, then comes on', () => {
     expect(botanicTakeover('halloween', oct27)).toBe('halloween')
     expect(botanicTakeover('tech-blue', nov4)).toBe('botanic')
+  })
+})
+
+describe('status colors', () => {
+  it('working is green in every skin', () => {
+    const css = readFileSync(join(__dirname, '../assets/index.css'), 'utf-8')
+    const all = [...css.matchAll(/--status-working:\s*#([0-9a-f]{6})/g)].map(m => m[1])
+    expect(all.length).toBeGreaterThan(2)
+    for (const hex of all) {
+      const [r, g, b] = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16))
+      expect(g > r && g > b, `#${hex}`).toBe(true)
+    }
   })
 })
