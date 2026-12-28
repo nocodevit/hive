@@ -178,7 +178,7 @@ export default function App() {
     const load = () => window.api.butler.agents()
       .then(rows => {
         if (!alive) return
-        setButlerWaiting(rows.filter(r => r.activity === 'waiting').length)
+        setButlerWaiting(rows.filter(r => r.activity === 'waiting' || r.asks).length)
         setAgents(prev => reconcileLiveStatus(prev, rows))
       })
       .catch(() => {})
@@ -3003,15 +3003,13 @@ export default function App() {
           <OverviewPage
             projects={projects}
             agents={displayAgents}
-            /* v2.9.2: use activeTerminals (immediate) not liveSessionAgents
-               (waits for first status/report hook — 3-10s lag after
-               user clicks Resume). User: "生成了 missy 新 session 但
-               overview 里却没有". Signal fired the moment startAgent()
-               runs, matches user mental model. Startup auto-mount still
-               counted, but user can Close from Overview if unwanted. */
             activeTerminals={activeTerminals}
             activeHandoffAgentIds={activeHandoffAgentIds}
-            agentTasks={agentTasks}
+            onOpenButler={(tab) => {
+              setButlerMode('page')
+              setButlerOpen(true)
+              if (tab) setButlerTabRequest(r => ({ tab, n: (r?.n ?? 0) + 1 }))
+            }}
             onOpenAgent={(agent) => {
               setSelectedProjectId(agent.projectId)
               setSelectedAgentId(agent.id)

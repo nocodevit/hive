@@ -11,6 +11,9 @@ describe('reconcileLiveStatus', () => {
   it('a live chat mid-turn is working', () => {
     expect(reconcileLiveStatus([a('m', 'waiting')], [{ agentId: 'm', chatLive: true, activity: 'working' }])[0].status).toBe('working')
   })
+  it('a chat blocked on a question needs the owner, though its turn is still on', () => {
+    expect(reconcileLiveStatus([a('m', 'working')], [{ agentId: 'm', chatLive: true, activity: 'working', asks: true }])[0].status).toBe('waiting')
+  })
   it('agents without a live chat (terminal sessions, off) are left to the hooks', () => {
     const agents = [a('t', 'working'), a('o', 'done')]
     expect(reconcileLiveStatus(agents, [{ agentId: 't', chatLive: false, activity: 'off' }])).toBe(agents)

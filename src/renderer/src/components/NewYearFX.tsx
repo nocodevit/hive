@@ -10,13 +10,14 @@ import { glassCss, Lights, useFootCanvas, FOOT_W as W, FOOT_H as H } from './hol
  * and at midnight (or the first time Hive is looked at in the new year) a full
  * show with a greeting, once.
  */
-interface Look { light: boolean; a: string; b: string; cream: string; spark: string; glowA: string; glowB: string; far: string; line: string; ground: string; card: string; composer: string; muted: string; base: string; veil: string; ink: string; dust: string; core: string }
+interface Look { light: boolean; a: string; b: string; cream: string; spark: string; glowA: string; glowB: string; far: string; line: string; ground: string; card: string; composer: string; muted: string; base: string; veil: string; ink: string; dust: string; core: string; /** The skin's gold, when it must stay apart from its other color. */ year?: string }
 const NIGHT = { light: false, veil: '8,6,9', ink: '#fff', dust: '255,238,220', core: '255,250,235' }
 const DAY = { light: true, veil: '255,255,255', card: '#ffffff', composer: '#ffffff' }
 const LOOKS: Record<NewYearPalette, { dark: Look; light: Look }> = {
+  // Owner's rule: pink and gold, never a color mixed from them. Surfaces, glows and buttons are one or the other; a gradient between them passes through near-white, so no orange shows.
   'new-year': {
-    dark: { ...NIGHT, a: '255,190,166', b: '255,146,184', cream: '255,230,208', spark: '190,170,255', glowA: '255,128,128', glowB: '255,96,160', far: '150,110,255', line: '255,238,238', ground: '#140c11', card: '#160e13', composer: '#150d12', muted: '#c9b2b8', base: '#0b0508' },
-    light: { ...DAY, a: '202,112,98', b: '226,92,142', cream: '222,150,104', spark: '142,112,224', glowA: '255,176,158', glowB: '255,158,194', far: '206,184,255', line: '110,48,56', ground: '#fffcfb', muted: '#80626a', base: '#fcefee', ink: '#4a2730', dust: '204,130,104', core: '202,112,98' }
+    dark: { ...NIGHT, a: '255,138,190', b: '255,138,190', cream: '244,208,104', spark: '255,214,234', year: '244,208,104', glowA: '236,64,150', glowB: '236,64,150', far: '236,64,150', dust: '244,214,130', core: '255,252,240', line: '255,236,246', ground: '#120c11', card: '#150e13', composer: '#130c11', muted: '#bfaab6', base: '#090508' },
+    light: { ...DAY, a: '214,58,130', b: '214,58,130', cream: '178,132,14', spark: '236,120,176', year: '178,132,14', glowA: '255,150,200', glowB: '255,150,200', far: '255,150,200', line: '96,34,66', ground: '#fffcfe', muted: '#7c6070', base: '#fdf0f6', ink: '#43203a', dust: '188,146,40', core: '178,132,14' }
   },
   'new-year-blue': {
     dark: { ...NIGHT, a: '158,214,255', b: '255,213,142', cream: '255,240,212', spark: '176,190,255', glowA: '70,160,255', glowB: '255,186,84', far: '90,120,255', line: '232,244,255', ground: '#0a1018', card: '#0c121b', composer: '#0b1119', muted: '#aabccd', base: '#04080e' },
@@ -29,21 +30,26 @@ const lookOf = (skin: NewYearPalette, light: boolean) => LOOKS[skin][light ? 'li
 const dust = (l: Look) => [[8, 18, 0.9, 0.7], [31, 44, 0.6, 0.45], [52, 12, 1, 0.65], [74, 66, 0.7, 0.5], [90, 30, 0.9, 0.6], [20, 82, 0.8, 0.5], [62, 88, 0.6, 0.45], [43, 70, 0.5, 0.4]]
   .map(([x, y, r, a]) => `radial-gradient(circle at ${x}% ${y}%, rgba(${l.dust},${a}) ${r}px, transparent ${r + 0.5}px)`).join(',')
 
+/** The middle of a pink-to-gold gradient. */
+const PALE = '#fff8f4'
 const css = (skin: NewYearPalette, l: Look) => glassCss({
   ...l, skin,
-  body: `radial-gradient(640px 300px at 28% -6%, rgba(${l.glowA},.62), transparent 72%),
+  body: l.year ? `radial-gradient(560px 460px at -8% 34%, rgba(${l.glowA},.34), transparent 72%),
+  radial-gradient(620px 560px at 106% 62%, rgba(${l.glowB},.36), transparent 72%),
+  ${l.base}` : `radial-gradient(640px 300px at 28% -6%, rgba(${l.glowA},.62), transparent 72%),
   radial-gradient(680px 320px at 76% -10%, rgba(${l.glowB},.54), transparent 72%),
   radial-gradient(420px 420px at -4% 36%, rgba(${l.glowB},.28), transparent 72%),
   radial-gradient(460px 420px at 6% 104%, rgba(${l.glowA},.36), transparent 72%),
   radial-gradient(520px 520px at 104% 78%, rgba(${l.far},.36), transparent 72%),
   ${l.base}`
-}) + `
-[data-palette='${skin}'] { --ny-a: ${l.a}; --ny-b: ${l.b}; --ny-cream: ${l.cream}; --ny-spark: ${l.spark} }
+}) + (l.year ? `
+[data-palette='${skin}'] .hive-composer { background: linear-gradient(${l.composer}, ${l.composer}) padding-box, conic-gradient(from var(--hg-turn), rgb(${l.a}), ${PALE} 25%, rgb(${l.year}) 50%, ${PALE} 75%, rgb(${l.a})) border-box !important }` : '') + `
+[data-palette='${skin}'] { --ny-a: ${l.a}; --ny-b: ${l.b}; --ny-cream: ${l.cream}; --ny-spark: ${l.spark}; --ny-face: ${l.year ? `linear-gradient(135deg, rgb(${l.a}) 22%, ${PALE} 52%, rgb(${l.year}) 82%)` : `linear-gradient(135deg, rgb(${l.cream}), rgb(${l.a}) 50%, rgb(${l.b}))`} }
 .nfx-dust { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-image: ${dust(l)}; background-size: 340px 340px }
 .nfx-sky { position: fixed; inset: 0; z-index: 9990; width: 100%; height: 100%; pointer-events: none }
 .nfx-hello { position: fixed; inset: 0; z-index: 9991; pointer-events: none; display: grid; place-content: center; text-align: center; gap: 6px;
   background: radial-gradient(closest-side, rgba(${l.veil},.96), rgba(${l.veil},.88) 45%, transparent); animation: nfx-hello 7s ease-in-out forwards }
-.nfx-hello strong { font-size: 128px; line-height: 1; font-weight: 300; letter-spacing: .06em; margin-right: -.06em; font-variant-numeric: tabular-nums; background: linear-gradient(100deg, rgb(${l.cream}), rgb(${l.a}) 45%, rgb(${l.b})); -webkit-background-clip: text; color: transparent; filter: drop-shadow(0 0 30px rgba(${l.a},.45)) }
+.nfx-hello strong { font-size: 128px; line-height: 1; font-weight: 300; letter-spacing: .06em; margin-right: -.06em; font-variant-numeric: tabular-nums; background: ${l.year ? `linear-gradient(100deg, rgb(${l.a}) 20%, ${PALE} 50%, rgb(${l.year}) 80%)` : `linear-gradient(100deg, rgb(${l.cream}), rgb(${l.a}) 45%, rgb(${l.b}))`}; -webkit-background-clip: text; color: transparent; filter: drop-shadow(0 0 30px rgba(${l.year ?? l.a},.45)) }
 .nfx-hello span { font-size: 17px; font-weight: 500; letter-spacing: .08em; color: ${l.ink} }
 @keyframes nfx-hello { 0% { opacity: 0; transform: scale(.94) } 10%, 82% { opacity: 1; transform: none } 100% { opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { .nfx-hello { animation-name: nfx-fade } }
@@ -52,7 +58,7 @@ const css = (skin: NewYearPalette, l: Look) => glassCss({
 
 /** Draws `count` fireworks over `ms`, then calls `done`; nothing runs between shows. */
 function fireworks(canvas: HTMLCanvasElement, l: Look, count: number, ms: number, done: () => void): () => void {
-  const HUES = [l.cream, l.a, l.b, l.spark, l.b]
+  const HUES = l.year ? [l.year, l.a] : [l.cream, l.a, l.b, l.spark, l.b]
   const ctx = canvas.getContext('2d')!
   const dpr = window.devicePixelRatio || 1, W = window.innerWidth, H = window.innerHeight
   canvas.width = W * dpr
@@ -60,10 +66,10 @@ function fireworks(canvas: HTMLCanvasElement, l: Look, count: number, ms: number
   ctx.scale(dpr, dpr)
   ctx.lineCap = 'round'
   const shells = Array.from({ length: count }, (_, i) => {
-    const hue = HUES[Math.floor(Math.random() * HUES.length)], size = 110 + Math.random() * 80
+    const hue = l.year ? HUES[i % 2] : HUES[Math.floor(Math.random() * HUES.length)], size = 110 + Math.random() * 80
     return {
       at: (ms * i) / count, x: W * (0.15 + Math.random() * 0.7), y: H * (0.14 + Math.random() * 0.26),
-      sparks: Array.from({ length: 110 }, (_, k) => ({ a: (k / 110) * Math.PI * 2 + Math.random() * 0.1, r: size * (k % 3 ? 0.62 + Math.random() * 0.42 : 0.25 + Math.random() * 0.3), hue: k % 3 ? hue : HUES[0] }))
+      sparks: Array.from({ length: 110 }, (_, k) => ({ a: (k / 110) * Math.PI * 2 + Math.random() * 0.1, r: size * (k % 3 ? 0.62 + Math.random() * 0.42 : 0.25 + Math.random() * 0.3), hue: l.year || k % 3 ? hue : HUES[0] }))
     }
   })
   const RISE = 650, BURST = 1500, t0 = performance.now()
@@ -115,9 +121,9 @@ function fireworks(canvas: HTMLCanvasElement, l: Look, count: number, ms: number
   return () => cancelAnimationFrame(frame)
 }
 
-export const GoldLights = ({ skin, light }: { skin: NewYearPalette; light: boolean }) => { const l = lookOf(skin, light); return <Lights id="gold-lights" colors={[l.a, l.b, l.cream]} /> }
+export const GoldLights = ({ skin, light }: { skin: NewYearPalette; light: boolean }) => { const l = lookOf(skin, light); return <Lights id="gold-lights" colors={l.year ? [l.year, l.a, l.year, l.a].slice(0, 3) : [l.a, l.b, l.cream]} /> }
 
-type Point = { x: number; y: number; z: number; c: 'a' | 'b' | 'cream'; big: boolean; p: number }
+type Point = { x: number; y: number; z: number; c: 'a' | 'b' | 'left' | 'cream'; big: boolean; p: number }
 
 /** The year as a cloud of light points: its digits, sampled on a grid, three layers deep. */
 function yearPoints(year: number): Point[] {
@@ -133,19 +139,20 @@ function yearPoints(year: number): Point[] {
   for (let y = 2; y < 80; y += 3) for (let x = 2; x < 200; x += 3) {
     if (ink[(y * 200 + x) * 4 + 3] < 130) continue
     const i = out.length
-    out.push({ x: x - 100, y: y - 40, z: ((i * 7) % 3 - 1) * 4, c: x < 70 ? 'a' : x < 130 ? 'cream' : 'b', big: i % 17 === 0, p: i * 1.7 })
+    out.push({ x: x - 100, y: y - 40, z: ((i * 7) % 3 - 1) * 4, c: x < 70 ? 'a' : x < 130 ? (x < 100 ? 'left' : 'cream') : 'b', big: i % 17 === 0, p: i * 1.7 })
   }
   return out
 }
 
 function drawYear(g: CanvasRenderingContext2D, now: number, points: Point[], l: Look) {
   const turn = Math.sin(now / 3800) * 0.42, cos = Math.cos(turn), sin = Math.sin(turn), FLOOR = 148, MID = 84
+  const of = (c: Point['c']) => (l.year ? (c === 'a' || c === 'left' ? l.a : l.year) : l[c === 'left' ? 'cream' : c])
   g.clearRect(0, 0, W, H)
   g.globalCompositeOperation = 'lighter'
   g.lineWidth = 0.6
-  for (const [r, a] of [[84, 0.34], [102, 0.16]]) { g.strokeStyle = `rgba(${l.a},${a})`; g.beginPath(); g.ellipse(W / 2, FLOOR, r, r * 0.17, 0, 0, 7); g.stroke() }
+  for (const [r, a] of [[84, 0.34], [102, 0.16]]) { g.strokeStyle = `rgba(${of('a')},${a})`; g.beginPath(); g.ellipse(W / 2, FLOOR, r, r * 0.17, 0, 0, 7); g.stroke() }
   // Two lights run round the floor ring.
-  for (const [k, c] of [[0, l.b], [Math.PI, l.cream]] as const) {
+  for (const [k, c] of [[0, of('b')], [Math.PI, of('cream')]] as const) {
     const a = now / 2600 + k, x = W / 2 + Math.cos(a) * 84, y = FLOOR + Math.sin(a) * 84 * 0.17
     g.fillStyle = `rgba(${c},.25)`; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill()
     g.fillStyle = `rgb(${c})`; g.beginPath(); g.arc(x, y, 1.6, 0, 7); g.fill()
@@ -154,11 +161,11 @@ function drawYear(g: CanvasRenderingContext2D, now: number, points: Point[], l: 
     const depth = q.x * sin + q.z * cos, near = Math.max(0, Math.min(1, (depth + 60) / 120)), s = 1 + depth / 480
     const x = W / 2 + (q.x * cos - q.z * sin) * s, y = MID + q.y * s
     const lit = q.big ? 0.55 + 0.45 * Math.sin(now / 600 + q.p) : 0.82
-    if (q.big) { g.fillStyle = `rgba(${l[q.c]},${0.2 * lit})`; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill() }
-    g.fillStyle = `rgba(${l[q.c]},${(l.light ? 0.85 + near * 0.15 : 0.55 + near * 0.45) * lit})`
+    if (q.big) { g.fillStyle = `rgba(${of(q.c)},${0.2 * lit})`; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill() }
+    g.fillStyle = `rgba(${of(q.c)},${(l.light ? 0.85 + near * 0.15 : 0.55 + near * 0.45) * lit})`
     g.beginPath(); g.arc(x, y, (q.big ? 1.5 : l.light ? 1.15 : 0.95) * (0.75 + near * 0.45), 0, 7); g.fill()
     // Its reflection on the floor.
-    g.fillStyle = `rgba(${l[q.c]},${0.09 * lit})`
+    g.fillStyle = `rgba(${of(q.c)},${0.09 * lit})`
     g.beginPath(); g.arc(x, FLOOR + (FLOOR - y) * 0.2 - 4, 0.9, 0, 7); g.fill()
   }
 }

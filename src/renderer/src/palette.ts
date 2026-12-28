@@ -220,8 +220,8 @@ export const PALETTE_META: Record<Palette, PaletteMeta> = {
   'new-year': {
     id: 'new-year',
     name: '🎆 New Year Rose Gold',
-    swatch: '#ffbea6',
-    tagline: 'Limited · rose gold and pink, dark plum or frosted white · the year in points of light, a countdown, fireworks at midnight · until Jan 5',
+    swatch: '#ff8abe',
+    tagline: 'Limited · pink with points of gold, black or frosted white · the year in gold light, a countdown, fireworks at midnight · until Jan 5',
   },
   'new-year-blue': {
     id: 'new-year-blue',

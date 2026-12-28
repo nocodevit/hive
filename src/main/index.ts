@@ -3,7 +3,7 @@ import { journalDir, localDate, readJournalDay } from './butlerJournal'
 import { join } from 'path'
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, readdirSync, symlinkSync, unlinkSync, statSync, lstatSync, fstatSync } from 'fs'
 import { createRemoteView } from './remoteView'
-import { NOTE_MAX, chatRev, liteItems, viewHandoff } from './remoteView/server'
+import { NOTE_MAX, chatRev, liteItems, viewHandoff, type ViewAgent } from './remoteView/server'
 import { selectCompactBtnTier } from '../shared/context-size'
 import { buildAnswers, createQuestionWatch } from './remoteView/questions'
 import { createServer } from 'http'
@@ -894,7 +894,8 @@ ipcMain.handle('claude:auth', async () => {
 })
 ipcMain.handle('butler:pinned', () => butler.pinned)
 ipcMain.handle('butler:setPinned', (_e, v: unknown) => { butler.setPinned(v === true); return butler.pinned })
-ipcMain.handle('butler:agents', () => butlerRows())
+/** `asks`: mid-turn, but blocked on a question or permission only the owner can answer. */
+ipcMain.handle('butler:agents', () => butlerRows().map(r => ({ ...r, asks: r.chatLive && (!!questionWatch.question(`chat-${r.agentId}`) || questionWatch.permissions(`chat-${r.agentId}`).length > 0) })))
 // Butler → Sessions: each agent's last task and last reply, re-read only when its log changes.
 const lastTurnCache = new Map<string, { key: string; turn: LastTurn; at: number }>()
 function lastTurns() {
@@ -970,26 +971,52 @@ chatEventBus.on('answered', ({ sessionId, requestId }: { sessionId: string; requ
 const remoteCompacting = new Set<string>()
 const ctxOf = (pct: number | undefined) => (pct == null ? {} : { ctx: pct, ctxTier: selectCompactBtnTier(pct) })
 
+/** Every agent with its state, last task and reply, and what it asks: Remote View and the desktop Overview both show this. */
+function viewAgents(): ViewAgent[] {
+  const turns = lastTurns()
+  const waits = new Map(agentWatch.pending(listLiveChatAgentIds()).map(w => [w.agentId, w]))
+  return [remoteButlerRow(), ...butlerRows().map(r => {
+    const w = waits.get(r.agentId)
+    const q = r.chatLive ? questionWatch.question(`chat-${r.agentId}`) : undefined
+    const perms = r.chatLive ? questionWatch.permissions(`chat-${r.agentId}`).map(({ requestId, tool, hint }) => ({ requestId, tool, hint })) : []
+    return {
+      agentId: r.agentId, agent: r.agent, project: r.project, role: r.role, note: r.note.slice(0, NOTE_MAX), updatedAt: r.updatedAt, rev: turns[r.agentId]?.rev,
+      state: !r.chatLive ? 'off' as const : w || q || perms.length ? 'needs' as const : r.activity === 'working' ? 'working' as const : 'idle' as const,
+      permissions: perms, ...ctxOf(r.chatLive ? getChatContextPct(`chat-${r.agentId}`) : undefined), compacting: remoteCompacting.has(r.agentId) || undefined, handoff: viewHandoff(handoffOf(r.agentId)), question: q && { requestId: q.requestId, questions: q.questions }, task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' && !q && !perms.length ? w.text.slice(0, 300) : ''
+    }
+  })]
+}
+function answerAgent(agentId: string, requestId: string, input: unknown): { ok: boolean; error?: string } {
+  const chatId = `chat-${agentId}`
+  const q = getChatSessionInfo(chatId)?.live ? questionWatch.question(chatId) : undefined
+  if (!q || q.requestId !== requestId) return { ok: false, error: 'already_answered' }
+  const answers = buildAnswers(q, input)
+  if (!answers) return { ok: false, error: 'bad_answer' }
+  const r = respondPermission(chatId, requestId, 'allow', { questions: q.raw, answers })
+  if (!r.ok) return { ok: false, error: 'no_session' }
+  settleCard(chatId, requestId)
+  return { ok: true }
+}
+function permitAgent(agentId: string, requestId: string, allow: boolean, from: string): { ok: boolean; error?: string } {
+  const chatId = `chat-${agentId}`
+  const p = getChatSessionInfo(chatId)?.live ? questionWatch.permission(chatId, requestId) : undefined
+  if (!p) return { ok: false, error: 'already_answered' }
+  const r = allow ? respondPermission(chatId, requestId, 'allow', p.input) : respondPermission(chatId, requestId, 'deny', undefined, `Denied by user from ${from}`)
+  if (!r.ok) return { ok: false, error: 'no_session' }
+  settleCard(chatId, requestId)
+  return { ok: true }
+}
+ipcMain.handle('overview:agents', () => viewAgents())
+ipcMain.handle('overview:answer', (_e, agentId: unknown, requestId: unknown, answers: unknown) => answerAgent(String(agentId), String(requestId), answers))
+ipcMain.handle('overview:permit', (_e, agentId: unknown, requestId: unknown, allow: unknown) => permitAgent(String(agentId), String(requestId), allow === true, 'Overview'))
+
 const remoteView = createRemoteView({
   dataDir: DATA_DIR,
   tailscale: !process.env.HIVE_DATA_DIR,
   machine: machineName(),
   onChange: () => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('remoteView:changed', remoteView.state()) },
   source: {
-    agents: () => {
-      const turns = lastTurns()
-      const waits = new Map(agentWatch.pending(listLiveChatAgentIds()).map(w => [w.agentId, w]))
-      return [remoteButlerRow(), ...butlerRows().map(r => {
-        const w = waits.get(r.agentId)
-        const q = r.chatLive ? questionWatch.question(`chat-${r.agentId}`) : undefined
-        const perms = r.chatLive ? questionWatch.permissions(`chat-${r.agentId}`).map(({ requestId, tool, hint }) => ({ requestId, tool, hint })) : []
-        return {
-          agentId: r.agentId, agent: r.agent, project: r.project, role: r.role, note: r.note.slice(0, NOTE_MAX), updatedAt: r.updatedAt, rev: turns[r.agentId]?.rev,
-          state: !r.chatLive ? 'off' as const : w || q || perms.length ? 'needs' as const : r.activity === 'working' ? 'working' as const : 'idle' as const,
-          permissions: perms, ...ctxOf(r.chatLive ? getChatContextPct(`chat-${r.agentId}`) : undefined), compacting: remoteCompacting.has(r.agentId) || undefined, handoff: viewHandoff(handoffOf(r.agentId)), question: q && { requestId: q.requestId, questions: q.questions }, task: (turns[r.agentId]?.task ?? '').slice(0, 300), reply: (turns[r.agentId]?.reply ?? '').slice(0, 300), ask: w && w.state !== 'waiting' && !q && !perms.length ? w.text.slice(0, 300) : ''
-        }
-      })]
-    },
+    agents: viewAgents,
     approvals: () => withJiraLinks(approvals.pending(), jiraBrowseBase(butlerDir(DATA_DIR))).map(a => viewApproval(a, todos.openByRef('approvalId', a.id).length > 0)),
     approve: async (id, ok, draft) => {
       if (!approvals.pending().some(a => a.id === id)) return { ok: false, error: 'already_answered' }
@@ -1023,26 +1050,8 @@ const remoteView = createRemoteView({
       }))
     },
     reopen: id => approvals.reopen(id) ? { ok: true } : { ok: false, error: 'already_answered' },
-    answer: (agentId, requestId, input) => {
-      const chatId = `chat-${agentId}`
-      const q = getChatSessionInfo(chatId)?.live ? questionWatch.question(chatId) : undefined
-      if (!q || q.requestId !== requestId) return { ok: false, error: 'already_answered' }
-      const answers = buildAnswers(q, input)
-      if (!answers) return { ok: false, error: 'bad_answer' }
-      const r = respondPermission(chatId, requestId, 'allow', { questions: q.raw, answers })
-      if (!r.ok) return { ok: false, error: 'no_session' }
-      settleCard(chatId, requestId)
-      return { ok: true }
-    },
-    permit: (agentId, requestId, allow) => {
-      const chatId = `chat-${agentId}`
-      const p = getChatSessionInfo(chatId)?.live ? questionWatch.permission(chatId, requestId) : undefined
-      if (!p) return { ok: false, error: 'already_answered' }
-      const r = allow ? respondPermission(chatId, requestId, 'allow', p.input) : respondPermission(chatId, requestId, 'deny', undefined, 'Denied by user from Remote View')
-      if (!r.ok) return { ok: false, error: 'no_session' }
-      settleCard(chatId, requestId)
-      return { ok: true }
-    },
+    answer: answerAgent,
+    permit: (agentId, requestId, allow) => permitAgent(agentId, requestId, allow, 'Remote View'),
     todos: () => {
       const all = todos.all()
       const pick = (t: (typeof all)[number]) => ({

@@ -1,25 +1,17 @@
-// OverviewPage — v2.6.0 app-level dashboard across ALL projects/agents.
-//
-// Motivation: previously the only "dashboard" was per-project (task-group
-// stats). Users regularly run 7–8 parallel agents across several projects
-// and had no place to see everything at once, nor a fast way to kill idle
-// sessions that were hoarding memory.
-//
-// Sections (top→bottom, Sentry-inspired dense-with-air spacing):
-//   1) KPI row — Projects · Agents · Open sessions · Handoffs running
-//   2) Working now — agents currently in status='working'
-//   3) Open sessions — agents with a mounted chat pane; per-row Close button
-//   4) Sleeping agents — no mounted session; per-row Open action
-//   5) Projects grid — one card per project with a live agent-status breakdown
-//
-// This file intentionally holds all the composition logic inline (as opposed
-// to splitting into 5 tiny sub-files) so the dashboard is easy to follow
-// end-to-end when we iterate on the design.
+// Overview — the owner's decision desk across all projects.
+//   1) Decide: what agents ask (question, permission) and Butler's approve cards, answered right here
+//   2) Activity: newest first, what each agent was told and what it said last
+//   3) The hive: every agent as a cell, as in Remote View
+// The rows come from main's viewAgents(), the same source Remote View reads.
 
-import { useEffect, useMemo } from 'react'
-import type { Project, Agent } from '../types'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { AnimatePresence, motion, MotionConfig } from 'motion/react'
+import type { ViewAgent } from '../../../main/remoteView/server'
+import { nameOf, needsYou, restOf, type ApprovalCard } from '../../../shared/approval-card'
+import hexUrl from '../../../main/remoteView/web/hex.svg?url'
+import type { Agent, Project } from '../types'
+import { row as rowMotion } from '../lib/motion'
 import { AvatarPreview } from './AvatarEditor'
-import { StatusPill } from './StatusPill'
 import { confirmDialog } from './ConfirmDialog'
 
 interface OverviewPageProps {
@@ -27,591 +19,342 @@ interface OverviewPageProps {
   agents: Agent[]
   activeTerminals: Set<string>
   activeHandoffAgentIds: Set<string>
-  agentTasks: Record<string, { title?: string; summary?: string; active: boolean }>
   onOpenAgent: (agent: Agent) => void
+  onOpenButler: (tab?: 'approve') => void
   onCloseSession: (agentId: string) => void | Promise<void>
-  /// v2.7.0: click a project card header → jump to that project's office
-  /// view. Previously the whole project card was inert; only per-avatar
-  /// clicks worked, which the user (correctly) flagged.
   onSwitchProject: (projectId: string) => void
-  /// v2.9.0: explicit close X button — user shouldn't have to hunt
-  /// down the sidebar Overview toggle again to leave. Routes back to
-  /// the Projects view.
   onClose: () => void
 }
 
-export function OverviewPage(props: OverviewPageProps) {
-  const {
-    projects, agents, activeTerminals, activeHandoffAgentIds,
-    agentTasks, onOpenAgent, onCloseSession, onSwitchProject, onClose,
-  } = props
+/** decide: blocked until the owner answers. replied: its turn ended, the owner reads. */
+export type Kind = 'decide' | 'working' | 'replied' | 'idle' | 'off'
+export function kindOf(a: ViewAgent): Kind {
+  if (a.state !== 'needs') return a.state
+  return a.question || a.permissions.length || a.ask ? 'decide' : 'replied'
+}
 
-  // v2.9.0: Esc closes Overview. Window-level listener so users don't
-  // have to focus a specific button first.
+const DAY = 86_400_000
+const POLL_MS = 2000
+const WHY: Record<string, string> = { already_answered: 'Already answered', bad_answer: 'Answer every question', no_session: 'Chat is not running' }
+const LABEL: Record<Kind, string> = { decide: 'Needs you', working: 'Working', replied: 'Replied', idle: 'Idle', off: 'Off' }
+const TONE: Record<Kind, string> = { decide: 'text-status-waiting', working: 'text-status-working', replied: 'text-status-waiting', idle: 'text-text-muted', off: 'text-text-muted' }
+const DOT: Record<Kind, string> = { decide: 'bg-status-waiting', working: 'bg-status-working', replied: 'ring-[1.5px] ring-inset ring-status-waiting', idle: 'bg-status-done', off: 'bg-status-done' }
+
+function ago(ms: number): string {
+  if (!ms) return ''
+  const m = Math.max(0, Math.floor((Date.now() - ms) / 60_000))
+  return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`
+}
+
+function useDesk() {
+  const [rows, setRows] = useState<ViewAgent[] | null>(null)
+  const [cards, setCards] = useState<ApprovalCard[]>([])
+  const last = useRef('')
+  const refresh = useCallback(async () => {
+    const next = await window.api.overview.agents().catch(() => null)
+    const key = JSON.stringify(next)
+    if (!next || key === last.current) return
+    last.current = key
+    setRows(next)
+  }, [])
+  useEffect(() => {
+    void refresh()
+    const t = setInterval(() => { if (!document.hidden) void refresh() }, POLL_MS)
+    return () => clearInterval(t)
+  }, [refresh])
+  useEffect(() => {
+    let live = true
+    void window.api.approvals.list().then(l => { if (live) setCards(l as ApprovalCard[]) }).catch(() => {})
+    const off = window.api.approvals.onChange(l => setCards(l as ApprovalCard[]))
+    return () => { live = false; off() }
+  }, [])
+  return { rows, cards, refresh }
+}
+
+export function OverviewPage(p: OverviewPageProps) {
+  const { onClose } = p
+  const { rows, cards, refresh } = useDesk()
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [onClose])
 
-  // ---------- derived ----------
-
-  const workingAgents = useMemo(
-    () => agents.filter((a) => a.status === 'working'),
-    [agents]
-  )
-
-  const openSessionAgents = useMemo(
-    () => agents.filter((a) => activeTerminals.has(a.id)),
-    [agents, activeTerminals]
-  )
-
-  const sleepingAgents = useMemo(
-    () => agents.filter((a) => !activeTerminals.has(a.id)),
-    [agents, activeTerminals]
-  )
-
-  const handoffRunning = activeHandoffAgentIds.size
-  const projectCount = projects.length
-  const activeProjectCount = useMemo(() => {
-    const set = new Set<string>()
-    openSessionAgents.forEach((a) => set.add(a.projectId))
-    return set.size
-  }, [openSessionAgents])
+  const all = (rows ?? []).map(a => ({ a, kind: kindOf(a) }))
+  const byTime = [...all].sort((x, y) => y.a.updatedAt - x.a.updatedAt)
+  const of = (k: Kind) => byTime.filter(x => x.kind === k)
+  // The one that has waited longest is first.
+  const decide = of('decide').reverse()
+  const recent = byTime.filter(x => x.kind === 'idle' || (x.kind === 'off' && Date.now() - x.a.updatedAt < DAY))
+  const agentOf = (id: string) => p.agents.find(x => x.id === id)
+  const open = (id: string) => {
+    if (id === 'butler') return p.onOpenButler()
+    const a = agentOf(id)
+    if (a) p.onOpenAgent(a)
+  }
+  const total = decide.length + (cards.length ? 1 : 0)
+  // Only panes that are open and not in the middle of something.
+  const ready = p.agents.filter(a => p.activeTerminals.has(a.id) && all.some(x => x.a.agentId === a.id && (x.kind === 'replied' || x.kind === 'idle')))
+  const closeReady = async () => {
+    const ok = await confirmDialog({ title: `Close ${ready.length} ready session${ready.length > 1 ? 's' : ''}?`, message: 'Agents that work or ask you something stay open. Click an agent to start it again.', confirmLabel: 'Close all ready', cancelLabel: 'Keep' })
+    if (!ok) return
+    // An agent may have started a turn while the box was open.
+    const now = await window.api.overview.agents()
+    for (const a of ready) if (now.some(x => x.agentId === a.id && ['replied', 'idle'].includes(kindOf(x)))) void p.onCloseSession(a.id)
+  }
+  const closeOne = async (a: Agent) => {
+    if (await confirmDialog({ title: 'Close this Claude session?', message: `Close ${a.name}'s session and free its memory. Click the agent to start it again.`, confirmLabel: 'Close session', cancelLabel: 'Keep open' })) void p.onCloseSession(a.id)
+  }
+  const line = ({ a, kind }: { a: ViewAgent; kind: Kind }) => {
+    const own = agentOf(a.agentId)
+    return <ActivityRow key={a.agentId} a={a} kind={kind} agent={own} loop={p.activeHandoffAgentIds.has(a.agentId)} onOpen={() => open(a.agentId)}
+      onProject={own && (() => p.onSwitchProject(own.projectId))}
+      onClose={own && p.activeTerminals.has(own.id) && (kind === 'replied' || kind === 'idle') ? () => void closeOne(own) : undefined} />
+  }
 
   return (
-    // v2.8.0 fix: parent is `fixed top-0 right-0 bottom-0` (no flex context),
-    // so `flex-1` did nothing and `overflow-y-auto` had no height to scroll
-    // against. h-full activates the fixed parent's inherited height and
-    // makes the scroll container behave.
-    <div className="h-full overflow-y-auto bg-bg-primary">
-      <div className="max-w-[1400px] mx-auto p-8 space-y-8">
-        {/* Title + subtitle + close X (v2.9.0). Esc also closes. */}
-        <div className="flex items-center justify-between">
-          <div>
+    <MotionConfig reducedMotion="user">
+      <div className="ov h-full overflow-y-auto bg-bg-primary">
+        <div className="max-w-[1400px] mx-auto px-7 py-6 space-y-5">
+          <div className="flex items-center gap-5">
             <h1 className="text-2xl font-heading font-bold text-text-primary">Overview</h1>
-            <p className="text-[13px] text-text-muted mt-1">
-              Everything running across all your projects. Close what you no longer need.
-            </p>
-          </div>
-          <div className="flex items-center gap-4">
-            <LivePulse />
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onClose() }}
-              aria-label="Close Overview"
-              title="Close Overview (Esc)"
-              // v2.9.3: WebkitAppRegion:no-drag — the Overview overlay sits
-              // at top-0 which covers the window's default drag-region.
-              // Without this the macOS window manager treats a click on the
-              // button as "focus the window" first (single click does
-              // nothing, then a second/third click actually hits the
-              // handler). Explicit no-drag opts the button OUT of the
-              // drag zone so click lands immediately.
-              style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-              className="w-9 h-9 rounded-lg flex items-center justify-center
-                text-text-muted hover:bg-bg-hover hover:text-text-primary
-                border border-border transition-colors cursor-pointer
-                relative z-10"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
+            <div className="flex items-center gap-4 text-[13px] text-text-muted" aria-label="Agents by state">
+              {(['decide', 'working', 'replied', 'idle', 'off'] as Kind[]).map(k => (
+                <span key={k} className="flex items-center gap-1.5 whitespace-nowrap">
+                  <i className={`w-2 h-2 rounded-full ${DOT[k]}`} />
+                  <b className={`font-mono tabular-nums ${k === 'decide' && of(k).length ? 'text-status-waiting' : 'text-text-primary'}`}>{of(k).length}</b>{LABEL[k]}
+                </span>
+              ))}
+            </div>
+            <button type="button" onClick={onClose} aria-label="Close Overview" title="Close Overview (Esc)" style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
+              className="ml-auto w-8 h-8 rounded-lg grid place-items-center text-text-muted hover:bg-bg-hover hover:text-text-primary transition-colors cursor-pointer">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
             </button>
           </div>
-        </div>
 
-        {/* KPI row */}
-        <div className="grid grid-cols-4 gap-4">
-          <KpiCard
-            label="Projects"
-            value={projectCount}
-            sub={`${activeProjectCount} active`}
-          />
-          <KpiCard
-            label="Agents"
-            value={agents.length}
-            sub={`${workingAgents.length} working now`}
-            emphasis={workingAgents.length > 0 ? 'accent' : undefined}
-          />
-          <KpiCard
-            label="Session panes"
-            value={openSessionAgents.length}
-            sub={`${sleepingAgents.length} closed`}
-          />
-          <KpiCard
-            label="Handoffs running"
-            value={handoffRunning}
-            sub={handoffRunning > 0 ? 'auto /goal in flight' : 'none'}
-            emphasis={handoffRunning > 0 ? 'accent' : undefined}
-          />
-        </div>
-
-        {/* Working now + Open sessions */}
-        <div className="grid grid-cols-2 gap-6">
-          <WorkingNowSection
-            workingAgents={workingAgents}
-            agentTasks={agentTasks}
-            projects={projects}
-            activeHandoffAgentIds={activeHandoffAgentIds}
-            onOpenAgent={onOpenAgent}
-          />
-          <OpenSessionsSection
-            openSessionAgents={openSessionAgents}
-            workingAgents={workingAgents}
-            allAgents={agents}
-            projects={projects}
-            activeHandoffAgentIds={activeHandoffAgentIds}
-            onOpenAgent={onOpenAgent}
-            onCloseSession={onCloseSession}
-          />
-        </div>
-
-        {/* Sleeping */}
-        <SleepingAgentsSection
-          sleepingAgents={sleepingAgents}
-          projects={projects}
-          onOpenAgent={onOpenAgent}
-        />
-
-        {/* Projects grid */}
-        <ProjectsGrid
-          projects={projects}
-          agents={agents}
-          activeTerminals={activeTerminals}
-          onOpenAgent={onOpenAgent}
-          onSwitchProject={onSwitchProject}
-        />
-      </div>
-    </div>
-  )
-}
-
-// ============================================================
-// KPI card + live pulse
-// ============================================================
-
-function KpiCard({
-  label, value, sub, emphasis,
-}: {
-  label: string
-  value: number
-  sub: string
-  emphasis?: 'accent'
-}) {
-  return (
-    <div className="rounded-2xl bg-bg-secondary border border-border p-5 shadow-e1 card-lift">
-      <div className="text-[11px] font-heading font-semibold uppercase tracking-widest text-text-muted mb-2">
-        {label}
-      </div>
-      <div className={`text-3xl font-heading font-bold tabular-nums ${
-        emphasis === 'accent' ? 'text-accent' : 'text-text-primary'
-      }`}>
-        {value}
-      </div>
-      <div className="text-[13px] text-text-muted mt-1">{sub}</div>
-    </div>
-  )
-}
-
-function LivePulse() {
-  return (
-    <div className="flex items-center gap-2 text-[13px] text-text-muted">
-      <span className="relative flex h-2 w-2">
-        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-status-working opacity-70" />
-        <span className="relative inline-flex rounded-full h-2 w-2 bg-status-working" />
-      </span>
-      Live · updates every second
-    </div>
-  )
-}
-
-// ============================================================
-// Working now
-// ============================================================
-
-function WorkingNowSection({
-  workingAgents, agentTasks, projects, activeHandoffAgentIds, onOpenAgent,
-}: {
-  workingAgents: Agent[]
-  agentTasks: Record<string, { title?: string; summary?: string; active: boolean }>
-  projects: Project[]
-  activeHandoffAgentIds: Set<string>
-  onOpenAgent: (agent: Agent) => void
-}) {
-  return (
-    <SectionCard title="Working now" count={workingAgents.length}>
-      {workingAgents.length === 0 ? (
-        <EmptyState line="No agents are running a turn right now." />
-      ) : (
-        <div className="space-y-2">
-          {/* v2.8.3: sorted project-then-agent for stable scan order,
-              matches the Loaded / Closed sections downstream. */}
-          {[...workingAgents]
-            .sort((a, b) => {
-              const pa = projects.find((p) => p.id === a.projectId)?.name || ''
-              const pb = projects.find((p) => p.id === b.projectId)?.name || ''
-              const byProj = pa.localeCompare(pb)
-              return byProj !== 0 ? byProj : a.name.localeCompare(b.name)
-            })
-            .map((agent) => {
-            const proj = projects.find((p) => p.id === agent.projectId)
-            const task = agentTasks[agent.id]
-            const currentTitle = task?.active ? task.title : null
-            return (
-              <button
-                key={agent.id}
-                onClick={() => onOpenAgent(agent)}
-                className="w-full flex items-center gap-3 p-3 rounded-xl bg-bg-primary border border-border
-                  hover:bg-bg-hover transition-colors cursor-pointer text-left"
-              >
-                <AvatarPreview
-                  config={agent.avatar}
-                  size={32}
-                  loopBusy={activeHandoffAgentIds.has(agent.id)}
-                />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-heading font-semibold text-text-primary truncate">
-                      {agent.name}
-                    </span>
-                    {proj && (
-                      <span className="text-[11px] text-text-muted uppercase tracking-wider">
-                        {proj.name}
-                      </span>
-                    )}
-                  </div>
-                  {currentTitle && (
-                    <div className="text-[13px] text-accent truncate mt-0.5">{currentTitle}</div>
-                  )}
-                </div>
-                <LocalStatusPill status="working" />
-              </button>
-            )
-          })}
-        </div>
-      )}
-    </SectionCard>
-  )
-}
-
-// ============================================================
-// Open sessions (with Close button)
-// ============================================================
-
-function OpenSessionsSection({
-  openSessionAgents, workingAgents, allAgents, projects, activeHandoffAgentIds, onOpenAgent, onCloseSession,
-}: {
-  openSessionAgents: Agent[]
-  workingAgents: Agent[]
-  allAgents: Agent[]
-  projects: Project[]
-  activeHandoffAgentIds: Set<string>
-  onOpenAgent: (agent: Agent) => void
-  onCloseSession: (agentId: string) => void | Promise<void>
-}) {
-  const workingSet = new Set(workingAgents.map((a) => a.id))
-  // v2.8.3: pure alphabetical sort. Projects A-Z, agents A-Z inside
-  // each project. Working state shows as a "Working" pill on the row
-  // — no need to bubble those to the top and break the sort. Users
-  // asked for stable, scannable, predictable order.
-  const byProject = new Map<string, Agent[]>()
-  for (const a of openSessionAgents) {
-    if (!byProject.has(a.projectId)) byProject.set(a.projectId, [])
-    byProject.get(a.projectId)!.push(a)
-  }
-  const projectGroups = Array.from(byProject.entries())
-    .map(([pid, list]) => ({
-      project: projects.find((p) => p.id === pid),
-      list: list.sort((a, b) => a.name.localeCompare(b.name)),
-    }))
-    .sort((A, B) => (A.project?.name || '').localeCompare(B.project?.name || ''))
-  return (
-    <SectionCard
-      title="Loaded session panes"
-      count={openSessionAgents.length}
-      action={
-        openSessionAgents.length > 1 && (
-          <CloseAllIdleButton
-            openAgents={openSessionAgents}
-            workingSet={workingSet}
-            allAgents={allAgents}
-            onCloseSession={onCloseSession}
-          />
-        )
-      }
-    >
-      {openSessionAgents.length === 0 ? (
-        <EmptyState line="No chat sessions are open. Open an agent to start one." />
-      ) : (
-        <div className="space-y-4">
-          {projectGroups.map(({ project, list }) => (
-            <div key={project?.id || 'unknown'} className="space-y-1.5">
-              <div className="flex items-center gap-2 px-1 pb-1 border-b border-border-subtle">
-                <span className="text-[11px] font-medium text-text-muted uppercase tracking-[0.16em]">
-                  {project?.name || 'Unknown project'}
-                </span>
-                <span className="text-[10px] font-mono tabular-nums text-text-muted/70">·</span>
-                <span className="text-[10px] font-mono tabular-nums text-text-muted">
-                  {list.length}
-                </span>
-              </div>
-              {list.map((agent) => {
-                const isWorking = workingSet.has(agent.id)
-                const inHandoff = activeHandoffAgentIds.has(agent.id)
-                return (
-                  <div
-                    key={agent.id}
-                    className="flex items-center gap-3 p-2.5 rounded-lg bg-bg-primary border border-border"
-                  >
-                    <AvatarPreview config={agent.avatar} size={24} loopBusy={inHandoff} />
-                    <button
-                      onClick={() => onOpenAgent(agent)}
-                      className="flex-1 min-w-0 text-left text-sm font-heading font-semibold text-text-primary hover:text-accent truncate cursor-pointer"
-                    >
-                      {agent.name}
-                    </button>
-                    <LocalStatusPill status={isWorking ? 'working' : 'idle'} />
-                    {!isWorking && (
-                      <button
-                        onClick={async () => {
-                          const ok = await confirmDialog({
-                            title: 'Close this Claude session?',
-                            message: `Close ${agent.name}'s Claude session and free its memory. You can restart it any time by clicking the agent.`,
-                            confirmLabel: 'Close session',
-                            cancelLabel: 'Keep open'
-                          })
-                          if (!ok) return
-                          onCloseSession(agent.id)
-                        }}
-                        className="px-2.5 py-1 rounded-lg text-[12px] font-medium
-                          bg-bg-hover text-text-muted hover:bg-status-danger/15 hover:text-status-danger
-                          transition-colors cursor-pointer"
-                        title="Close this Claude session and free its memory"
-                      >
-                        Close
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          ))}
-        </div>
-      )}
-    </SectionCard>
-  )
-}
-
-function CloseAllIdleButton({
-  openAgents, workingSet, onCloseSession, allAgents,
-}: {
-  openAgents: Agent[]
-  workingSet: Set<string>
-  onCloseSession: (agentId: string) => void | Promise<void>
-  allAgents: Agent[]  // full latest list — used to re-verify status at click time
-}) {
-  const idleCount = openAgents.filter((a) => !workingSet.has(a.id)).length
-  if (idleCount === 0) return null
-  return (
-    <button
-      onClick={async () => {
-        // v2.6.0 fix: re-derive the idle set from the *current* agent list
-        // at click time, not from the workingSet captured at render. Between
-        // render and click a queued task can flip an agent to status='working';
-        // firing onCloseSession on it would kill an in-flight Claude turn.
-        const freshWorking = new Set(allAgents.filter((a) => a.status === 'working').map((a) => a.id))
-        const toClose = openAgents.filter((a) => !freshWorking.has(a.id))
-        if (toClose.length === 0) return
-        const ok = await confirmDialog({
-          title: `Close ${toClose.length} ready session pane${toClose.length > 1 ? 's' : ''}?`,
-          message: 'Working sessions (currently running a turn) will be kept. You can restart any closed session by clicking its agent.',
-          confirmLabel: 'Close all ready',
-          cancelLabel: 'Keep'
-        })
-        if (!ok) return
-        toClose.forEach((a) => onCloseSession(a.id))
-      }}
-      className="px-2.5 py-1 rounded-lg text-[12px] font-medium
-        bg-bg-hover text-text-muted hover:bg-status-danger/15 hover:text-status-danger
-        transition-colors cursor-pointer"
-    >
-      Close {idleCount} ready
-    </button>
-  )
-}
-
-// ============================================================
-// Sleeping agents
-// ============================================================
-
-function SleepingAgentsSection({
-  sleepingAgents, projects, onOpenAgent,
-}: {
-  sleepingAgents: Agent[]
-  projects: Project[]
-  onOpenAgent: (agent: Agent) => void
-}) {
-  // v2.8.8: flat sorted list — project A-Z as primary sort key, agent
-  // A-Z as secondary. User asked NOT to per-project row-group; all
-  // closed agents wrap together in a single flex-wrap. Sort still
-  // stable and predictable across launches.
-  const projectName = (pid: string) => projects.find((p) => p.id === pid)?.name || ''
-  const sorted = [...sleepingAgents].sort((a, b) => {
-    const byProj = projectName(a.projectId).localeCompare(projectName(b.projectId))
-    return byProj !== 0 ? byProj : a.name.localeCompare(b.name)
-  })
-
-  return (
-    <SectionCard title="Closed" count={sleepingAgents.length}>
-      {sleepingAgents.length === 0 ? (
-        <EmptyState line="Every agent has a session open." />
-      ) : (
-        <div className="flex flex-wrap gap-1.5">
-          {/* v2.9.1: still flat-wrap (no per-project row grouping the
-              user rejected) but chips breathe: 20px avatar, 12px name,
-              10px project label visible inline (not tooltip-only —
-              user wants project info readable at a glance). */}
-          {sorted.map((agent) => {
-            const projLabel = projectName(agent.projectId)
-            return (
-              <button
-                key={agent.id}
-                onClick={() => onOpenAgent(agent)}
-                className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-md bg-bg-primary border border-border
-                  hover:border-accent hover:bg-bg-hover transition-colors cursor-pointer text-left"
-                title={`${agent.name}${projLabel ? ' · ' + projLabel : ''}${agent.role ? ' · ' + agent.role : ''}`}
-              >
-                <AvatarPreview config={agent.avatar} size={20} />
-                <span className="text-[12px] font-medium text-text-primary max-w-[120px] truncate">
-                  {agent.name}
-                </span>
-                {projLabel && (
-                  <span className="text-[9.5px] font-mono uppercase tracking-wider text-text-muted/80 border-l border-border pl-2">
-                    {projLabel}
-                  </span>
-                )}
-              </button>
-            )
-          })}
-        </div>
-      )}
-    </SectionCard>
-  )
-}
-
-// ============================================================
-// Projects grid
-// ============================================================
-
-function ProjectsGrid({
-  projects, agents, activeTerminals, onOpenAgent, onSwitchProject,
-}: {
-  projects: Project[]
-  agents: Agent[]
-  activeTerminals: Set<string>
-  onOpenAgent: (agent: Agent) => void
-  onSwitchProject: (projectId: string) => void
-}) {
-  return (
-    <SectionCard title="Projects" count={projects.length}>
-      {projects.length === 0 ? (
-        <EmptyState line="No projects yet. Add one from the sidebar." />
-      ) : (
-        <div className="grid grid-cols-3 gap-3">
-          {/* v2.8.3: alphabetical for stable order across launches. */}
-          {[...projects].sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
-            const projAgents = agents.filter((a) => a.projectId === p.id)
-            const working = projAgents.filter((a) => a.status === 'working').length
-            const openCount = projAgents.filter((a) => activeTerminals.has(a.id)).length
-            return (
-              <div key={p.id} className="rounded-xl bg-bg-primary border border-border p-4 shadow-e1 card-lift hover:border-accent-muted">
-                <button
-                  onClick={() => onSwitchProject(p.id)}
-                  className="w-full flex items-center gap-2 mb-3 cursor-pointer text-left"
-                  title={`Open ${p.name}`}
-                >
-                  <div className="w-1 h-6 rounded bg-accent" />
-                  <span className="text-sm font-heading font-bold text-text-primary truncate hover:text-accent transition-colors">
-                    {p.name}
-                  </span>
-                  <span className="ml-auto text-[13px] text-text-muted tabular-nums">
-                    {projAgents.length}
-                  </span>
-                </button>
-                <div className="flex items-center gap-3 text-[11px] text-text-muted">
-                  <span><span className="text-status-working font-semibold">{working}</span> working</span>
-                  <span>·</span>
-                  <span><span className="text-text-primary font-semibold">{openCount}</span> open</span>
-                </div>
-                {projAgents.length > 0 && (
-                  <div className="flex -space-x-2 mt-3">
-                    {projAgents.slice(0, 6).map((a) => (
-                      <button
-                        key={a.id}
-                        onClick={() => onOpenAgent(a)}
-                        className="ring-2 ring-bg-primary rounded-full hover:scale-110 transition-transform cursor-pointer"
-                        title={a.name}
-                      >
-                        <AvatarPreview config={a.avatar} size={24} />
-                      </button>
+          <section aria-label="Decide">
+            <Head title="Decide" count={total} hot />
+            {total === 0
+              ? <div className="rounded-xl border border-border-subtle px-4 py-3 text-[13px] text-text-muted">{rows ? 'Nothing to decide' : 'Loading…'}</div>
+              : (
+                <div className="grid gap-3 items-start" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 380px), 1fr))' }}>
+                  <AnimatePresence initial={false} mode="popLayout">
+                    {decide.map(({ a }) => (
+                      <motion.div key={`${a.agentId}:${a.question?.requestId ?? a.permissions[0]?.requestId ?? 'ask'}`} {...rowMotion}>
+                        <DecideCard a={a} agent={agentOf(a.agentId)} onOpen={() => open(a.agentId)} onDone={refresh} />
+                      </motion.div>
                     ))}
-                    {projAgents.length > 6 && (
-                      <div className="w-6 h-6 rounded-full bg-bg-hover flex items-center justify-center
-                        text-[10px] font-semibold text-text-muted ring-2 ring-bg-primary">
-                        +{projAgents.length - 6}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          })}
+                    {cards.length > 0 && <motion.div key="approve" {...rowMotion}><ApproveCard cards={cards} onOpen={() => p.onOpenButler('approve')} /></motion.div>}
+                  </AnimatePresence>
+                </div>
+              )}
+          </section>
+
+          <div className="ov-body">
+            <section aria-label="Activity" className="min-w-0 space-y-5">
+              {of('working').length > 0 && <Group title="Working" count={of('working').length}>{of('working').map(line)}</Group>}
+              {of('replied').length > 0 && (
+                <Group title="Replied" count={of('replied').length}
+                  action={ready.length > 1 && <button onClick={() => void closeReady()} className="text-[12px] text-text-muted hover:text-text-primary cursor-pointer">Close {ready.length} ready</button>}>
+                  {of('replied').map(line)}
+                </Group>
+              )}
+              {recent.length > 0 && (
+                <Group title="Earlier" count={recent.length}
+                  action={ready.length > 1 && !of('replied').length && <button onClick={() => void closeReady()} className="text-[12px] text-text-muted hover:text-text-primary cursor-pointer">Close {ready.length} ready</button>}>
+                  {recent.map(line)}
+                </Group>
+              )}
+              {rows && !of('working').length && !of('replied').length && !recent.length && <Group title="Activity" count={0}><div className="px-4 py-3 text-[13px] text-text-muted">No activity today</div></Group>}
+            </section>
+            <Hive all={all} onOpen={open} />
+          </div>
         </div>
-      )}
-    </SectionCard>
+      </div>
+    </MotionConfig>
   )
 }
 
-// ============================================================
-// Shared small primitives
-// ============================================================
+const Head = ({ title, count, hot, action }: { title: string; count: number; hot?: boolean; action?: ReactNode }) => (
+  <div className="flex items-center gap-2 mb-2 px-1">
+    <h2 className="text-[13px] font-heading font-semibold text-text-primary">{title}</h2>
+    <span className={`font-mono text-[12px] tabular-nums ${hot && count ? 'text-status-waiting font-semibold' : 'text-text-muted'}`}>{count}</span>
+    <span className="ml-auto">{action}</span>
+  </div>
+)
+const Group = ({ title, count, action, children }: { title: string; count: number; action?: ReactNode; children: ReactNode }) => (
+  <div>
+    <Head title={title} count={count} action={action} />
+    <div className="rounded-2xl bg-bg-secondary border border-border divide-y divide-border-subtle overflow-hidden">{children}</div>
+  </div>
+)
 
-function SectionCard({
-  title, count, children, action,
-}: {
-  title: string
-  count: number
-  children: React.ReactNode
-  action?: React.ReactNode
-}) {
+const Face = ({ agent, loop, size }: { agent?: Agent; loop?: boolean; size: number }) => agent
+  ? <AvatarPreview config={agent.avatar} size={size} loopBusy={loop} />
+  : <span className="grid place-items-center rounded-lg bg-accent-subtle flex-shrink-0" style={{ width: size, height: size, fontSize: size * 0.55 }} aria-hidden>🤵</span>
+
+// ── Decide ──────────────────────────────────────────────────────────
+
+const CARD = 'rounded-2xl bg-bg-secondary border border-[color-mix(in_srgb,var(--status-waiting)_45%,transparent)] p-4'
+const MAIN = 'px-3.5 py-1.5 rounded-lg bg-accent text-text-on-purple text-[13px] font-semibold hover:bg-accent-hover disabled:opacity-50 disabled:cursor-default cursor-pointer transition-colors'
+const SIDE = 'px-3.5 py-1.5 rounded-lg bg-bg-hover text-text-secondary text-[13px] font-medium hover:text-text-primary disabled:opacity-50 cursor-pointer transition-colors'
+
+function DecideCard({ a, agent, onOpen, onDone }: { a: ViewAgent; agent?: Agent; onOpen: () => void; onDone: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const act = async (call: () => Promise<{ ok: boolean; error?: string }>) => {
+    if (busy) return
+    setBusy(true); setError('')
+    const r = await call().catch(() => ({ ok: false, error: '' }))
+    if (!r.ok) setError(WHY[r.error ?? ''] ?? 'Not sent. Try again')
+    await onDone()
+    setBusy(false)
+  }
+  const perm = a.permissions[0], more = a.permissions.length - 1
   return (
-    <section className="rounded-2xl bg-bg-secondary border border-border overflow-hidden shadow-e1">
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-border-subtle">
-        <div className="flex items-center gap-2.5">
-          <h2 className="text-sm font-heading font-bold text-text-primary">{title}</h2>
-          <span className="text-[11px] font-semibold text-text-muted tabular-nums bg-bg-hover px-2 py-0.5 rounded-full">
-            {count}
-          </span>
+    <article className={CARD} aria-label={`${a.agent} needs you`}>
+      <header className="flex items-center gap-2.5 mb-2.5">
+        <Face agent={agent} size={28} />
+        <b className="text-[14px] font-heading font-semibold text-text-primary truncate">{a.agent}</b>
+        <span className="text-[12px] text-text-muted truncate">{a.project}</span>
+        <time className="ml-auto font-mono text-[12px] text-status-waiting whitespace-nowrap">{ago(a.updatedAt)}</time>
+      </header>
+      {a.question ? <Ask q={a.question} busy={busy} onAnswer={v => void act(() => window.api.overview.answer(a.agentId, a.question!.requestId, v))} />
+        : perm ? (
+          <>
+            <p className="text-[15px] font-semibold text-text-primary">Allow {perm.tool}?</p>
+            {perm.hint && <pre className="mt-2 px-3 py-2 rounded-lg bg-bg-primary font-mono text-[12px] text-text-secondary whitespace-pre-wrap break-all line-clamp-4" title={perm.hint}>{perm.hint}</pre>}
+            <div className="flex items-center gap-2 mt-3">
+              <button className={MAIN} disabled={busy} onClick={() => void act(() => window.api.overview.permit(a.agentId, perm.requestId, true))}>Allow</button>
+              <button className={SIDE} disabled={busy} onClick={() => void act(() => window.api.overview.permit(a.agentId, perm.requestId, false))}>Deny</button>
+              {more > 0 && <span className="text-[12px] text-text-muted">+{more} more</span>}
+            </div>
+          </>
+        ) : <p className="text-[15px] font-semibold text-text-primary line-clamp-3">{a.ask}</p>}
+      {error && <p role="alert" className="mt-2 text-[12px] text-status-danger">{error}</p>}
+      <footer className="flex items-center gap-3 mt-3 pt-2.5 border-t border-border-subtle text-[12px] text-text-muted">
+        <span className="truncate" title={a.task}>{a.task}</span>
+        <button onClick={onOpen} className="ml-auto whitespace-nowrap font-medium text-accent hover:text-accent-hover cursor-pointer">Open chat</button>
+      </footer>
+    </article>
+  )
+}
+
+/** One question with single choice: a click answers. More than one, or many choices: pick, then Answer. */
+function Ask({ q, busy, onAnswer }: { q: NonNullable<ViewAgent['question']>; busy: boolean; onAnswer: (v: (string | string[])[]) => void }) {
+  const [picks, setPicks] = useState<string[][]>(() => q.questions.map(() => []))
+  const [own, setOwn] = useState<string[]>(() => q.questions.map(() => ''))
+  const quick = q.questions.length === 1 && !q.questions[0].multiSelect
+  const put = <T,>(list: T[], i: number, v: T) => list.map((x, k) => (k === i ? v : x))
+  const answers = q.questions.map((x, i) => {
+    const v = [...picks[i], ...(own[i].trim() ? [own[i].trim()] : [])]
+    return x.multiSelect ? v : v[0] ?? ''
+  })
+  const ready = answers.every(v => v.length > 0)
+  const pick = (i: number, label: string) => {
+    if (quick) return onAnswer([label])
+    const had = picks[i].includes(label)
+    if (!q.questions[i].multiSelect) setOwn(o => put(o, i, ''))
+    setPicks(put(picks, i, q.questions[i].multiSelect ? (had ? picks[i].filter(l => l !== label) : [...picks[i], label]) : had ? [] : [label]))
+  }
+  return (
+    <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (ready && !busy) onAnswer(answers) }}>
+      {q.questions.map((x, i) => (
+        <fieldset key={i} className="min-w-0">
+          <legend className="text-[15px] font-semibold text-text-primary mb-2 break-words">{x.question}</legend>
+          <div className="grid gap-1.5">
+            {x.options.map(o => (
+              <button key={o.label} type="button" disabled={busy} aria-pressed={quick ? undefined : picks[i].includes(o.label)} onClick={() => pick(i, o.label)} title={o.description}
+                className={`text-left px-3 py-1.5 rounded-lg border transition-colors cursor-pointer disabled:opacity-50 ${picks[i].includes(o.label) ? 'border-accent bg-accent-subtle' : 'border-border bg-bg-primary hover:border-accent'}`}>
+                <span className="block text-[13px] font-medium text-text-primary">{o.label}</span>
+                {o.description && <span className="block text-[12px] text-text-muted truncate">{o.description}</span>}
+              </button>
+            ))}
+          </div>
+          <input value={own[i]} maxLength={2000} disabled={busy} placeholder="Or type your own answer" aria-label={`Your own answer: ${x.question}`}
+            onChange={e => { const v = e.target.value; setOwn(put(own, i, v)); if (!x.multiSelect && v.trim()) setPicks(put(picks, i, [])) }}
+            className="mt-1.5 w-full px-3 py-1.5 rounded-lg border border-border bg-bg-primary text-[13px] text-text-primary placeholder:text-text-muted outline-none focus:border-accent" />
+        </fieldset>
+      ))}
+      {(!quick || ready) && <button type="submit" className={MAIN} disabled={!ready || busy}>{busy ? 'Sending…' : 'Answer'}</button>}
+    </form>
+  )
+}
+
+function ApproveCard({ cards, onOpen }: { cards: ApprovalCard[]; onOpen: () => void }) {
+  const sorted = [...cards].sort((x, y) => Number(needsYou(y)) - Number(needsYou(x)))
+  return (
+    <article className={CARD} aria-label="Butler to approve">
+      <header className="flex items-center gap-2.5 mb-2.5">
+        <Face size={28} />
+        <b className="text-[14px] font-heading font-semibold text-text-primary">Butler</b>
+        <span className="text-[12px] text-text-muted">{cards.length} to approve</span>
+      </header>
+      <ul className="space-y-1.5 text-[13px]">
+        {sorted.slice(0, 4).map(c => (
+          <li key={c.id} className="flex gap-2 min-w-0"><b className="font-medium text-text-primary whitespace-nowrap">{nameOf(c)}</b><span className="text-text-muted truncate">{restOf(c) || c.subtitle}</span></li>
+        ))}
+        {cards.length > 4 && <li className="text-[12px] text-text-muted">+{cards.length - 4} more</li>}
+      </ul>
+      <button className={`${MAIN} mt-3`} onClick={onOpen}>Review</button>
+    </article>
+  )
+}
+
+// ── Activity ────────────────────────────────────────────────────────
+
+function ActivityRow({ a, kind, agent, loop, onOpen, onProject, onClose }: { a: ViewAgent; kind: Kind; agent?: Agent; loop: boolean; onOpen: () => void; onProject?: () => void; onClose?: () => void }) {
+  return (
+    <div className="group relative flex gap-3 px-4 py-3 hover:bg-bg-hover transition-colors">
+      <button onClick={onOpen} aria-label={`Open ${a.agent}`} className="absolute inset-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent rounded-[inherit]" />
+      <Face agent={agent} loop={loop} size={28} />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-baseline gap-2">
+          <b className="text-[14px] font-heading font-semibold text-text-primary truncate">{a.agent}</b>
+          {a.project && <button onClick={onProject} title={`Open ${a.project}`} className="relative text-[12px] text-text-muted hover:text-text-primary truncate cursor-pointer">{a.project}</button>}
+          {a.handoff?.status === 'running' && <span className="text-[11px] font-mono text-text-muted whitespace-nowrap">Handoff · {a.handoff.turns} turns</span>}
+          {onClose && <button onClick={onClose} aria-label={`Close ${a.agent}`} className="relative ml-auto text-[12px] text-text-muted hover:text-status-danger opacity-0 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer">Close</button>}
+          <span className={`${onClose ? '' : 'ml-auto'} text-[12px] whitespace-nowrap ${TONE[kind]}`}>{a.compacting ? 'Compacting' : LABEL[kind]}</span>
+          <time className="font-mono text-[12px] text-text-muted whitespace-nowrap w-8 text-right">{ago(a.updatedAt)}</time>
         </div>
-        {action}
+        {a.task && <p className="mt-0.5 text-[13px] text-text-secondary truncate" title={a.task}><span className="text-text-muted">You: </span>{a.task}</p>}
+        {a.reply && <p className={`mt-0.5 text-[13px] text-text-primary break-words ${kind === 'replied' ? 'line-clamp-2' : 'truncate'}`} title={a.reply}>{a.reply}</p>}
+        {!a.task && !a.reply && <p className="mt-0.5 text-[13px] text-text-muted">No task yet</p>}
       </div>
-      <div className="p-4">{children}</div>
+    </div>
+  )
+}
+
+// ── The hive ────────────────────────────────────────────────────────
+
+function Hive({ all, onOpen }: { all: { a: ViewAgent; kind: Kind }[]; onOpen: (id: string) => void }) {
+  const [showOff, setShowOff] = useState(false)
+  const others = all.filter(x => x.a.agentId !== 'butler')
+  const on = (['decide', 'working', 'replied', 'idle'] as Kind[]).flatMap(k => others.filter(x => x.kind === k))
+  const off = others.filter(x => x.kind === 'off')
+  const fold = on.length > 0 && on.length + off.length > 13
+  const list = [...on, ...(fold && !showOff ? [] : off)]
+  const butler = all.find(x => x.a.agentId === 'butler')
+  // Rows of 3 and 4; Butler sits in the middle of the first.
+  if (butler) list.splice(Math.min(1, list.length), 0, butler)
+  const rows: (typeof list)[] = []
+  for (let i = 0, n = 3; i < list.length; i += n, n = 7 - n) rows.push(list.slice(i, i + n))
+  return (
+    <section aria-label="Hive" className="ov-hive rounded-2xl bg-bg-secondary border border-border p-4">
+      <Head title="Hive" count={others.length} />
+      <div className="ov-comb" style={{ '--hex': `url("${hexUrl}")` } as CSSProperties}>
+        {rows.map((r, i) => (
+          <div key={i}>
+            {r.map(({ a, kind }) => (
+              <button key={a.agentId} className="ov-cell" data-kind={kind} onClick={() => onOpen(a.agentId)} style={{ '--c': `${a.ctx ?? 0}%` } as CSSProperties}
+                aria-label={[a.agent, a.project, LABEL[kind], a.ctx == null ? '' : `context ${a.ctx}% used`].filter(Boolean).join(', ')} title={[a.agent, a.project].filter(Boolean).join(' · ')}>
+                <span><b>{a.agent}</b><small>{kind === 'idle' || kind === 'off' ? a.project || LABEL[kind] : LABEL[kind]}</small></span>
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+      {fold && off.length > 0 && <button onClick={() => setShowOff(s => !s)} aria-expanded={showOff} className="mx-auto block text-[12px] text-text-muted hover:text-text-primary cursor-pointer">{showOff ? 'Hide off agents' : `${off.length} off`}</button>}
     </section>
   )
-}
-
-function EmptyState({ line }: { line: string }) {
-  return (
-    <div className="text-[13px] text-text-muted text-center py-6">{line}</div>
-  )
-}
-
-// v2.10.0: local StatusPill wrapper — routes into the shared component
-// but preserves the "Ready" label for the loaded-but-not-working state.
-function LocalStatusPill({ status }: { status: 'working' | 'idle' }) {
-  if (status === 'working') return <StatusPill status="working" size="sm" />
-  return <StatusPill status="idle" size="sm" label="Ready" />
 }

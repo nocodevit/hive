@@ -163,6 +163,9 @@ Source of truth: `ui-preview-unified.html` (scheme B, approved 2026-10-09).
 - Both styles (Accent, Prime) work with every palette.
 - Status colors only on small dots.
 
+- 🎆 New Year Rose Gold: surfaces and buttons are pink or gold, never a color mixed from the two (it turns orange).
+  A gradient between them is fine on small details and passes through near-white.
+
 ## Border Radius
 
 | Size | Value | Usage |
@@ -278,6 +281,12 @@ Patterns in use: list rows (`row`: fade+scale in, siblings slide), menus (`popov
 
 ### Main Shell
 3-column resizable: Projects | Agents | Content (terminal/editor/dashboard)
+
+### Overview (decision desk)
+- Top: Decide — one card per agent that is blocked (question, permission) plus one for Butler's approvals; answered in place
+- Left: Activity, newest first — Working, Replied, Earlier; what the agent was told, what it said last
+- Right: the hive — one cell per agent, honey = context used, filled = needs a decision, rim = replied / working
+- Rows come from main's `viewAgents()`, shared with Remote View
 
 ### Dashboard
 - Top row: Progress + Task Group status (2-col glass cards)

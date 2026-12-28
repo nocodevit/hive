@@ -10,6 +10,8 @@ export type FeishuStatus =
 export type ButlerAgentRow = {
   agentId: string; agent: string; projectId: string; project: string
   role: string; note: string; chatLive: boolean; activity: 'working' | 'waiting' | 'off'; updatedAt: number
+  /** Mid-turn, but blocked on a question or permission (only from butler.agents). */
+  asks?: boolean
 }
 
 export type ApprovalItem = {
@@ -438,6 +440,11 @@ const api = {
     agenda: (date?: string) => ipcRenderer.invoke('calendar:agenda', date) as Promise<import('./feishuAgentTypes').DayAgenda>
   },
 
+  overview: {
+    agents: () => ipcRenderer.invoke('overview:agents') as Promise<import('../main/remoteView/server').ViewAgent[]>,
+    answer: (agentId: string, requestId: string, answers: (string | string[])[]) => ipcRenderer.invoke('overview:answer', agentId, requestId, answers) as Promise<{ ok: boolean; error?: string }>,
+    permit: (agentId: string, requestId: string, allow: boolean) => ipcRenderer.invoke('overview:permit', agentId, requestId, allow) as Promise<{ ok: boolean; error?: string }>
+  },
   remoteView: {
     state: () => ipcRenderer.invoke('remoteView:state') as Promise<RemoteViewState>,
     setEnabled: (on: boolean) => ipcRenderer.invoke('remoteView:setEnabled', on) as Promise<RemoteViewState>,

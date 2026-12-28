@@ -1,280 +1,114 @@
 // @vitest-environment jsdom
-//
-// OverviewPage tests — covers the derived-state slicing (working vs
-// open-sessions vs sleeping) and the interactive callbacks (Close session,
-// Close-all-idle, Open agent). The presentational bits (SectionCard,
-// StatusPill, KpiCard) are exercised indirectly via the section renders.
-
 import React from 'react'
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
-import { OverviewPage } from '../OverviewPage'
-import type { Agent, Project } from '../../types'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { OverviewPage, kindOf } from '../OverviewPage'
+import type { ViewAgent } from '../../../../main/remoteView/server'
 
-afterEach(() => {
-  cleanup()
-  // v2.15.9: OverviewPage's Close buttons now go through the themed
-  // confirmDialog singleton which mounts to a body-level host. Its
-  // singleton state persists across tests; scrub the host node so
-  // the next test's dialog mounts fresh.
-  document.querySelectorAll('[data-confirm-dialog-host]').forEach((el) => el.remove())
-})
+vi.mock('../AvatarEditor', () => ({ AvatarPreview: () => <i data-testid="avatar" /> }))
+afterEach(() => { cleanup(); document.querySelectorAll('[data-confirm-dialog-host]').forEach(e => e.remove()) })
 
-// Stub AvatarPreview so we don't have to instantiate the real component;
-// this test file only cares about the OverviewPage's own logic.
-vi.mock('../AvatarEditor', () => ({
-  AvatarPreview: ({ size }: { size: number }) => (
-    <div data-testid="avatar" style={{ width: size, height: size }} />
-  ),
-}))
+const view = (over: Partial<ViewAgent>): ViewAgent => ({ agentId: 'a1', agent: 'Ann', project: 'Shop', role: 'Eng', state: 'idle', permissions: [], task: '', reply: '', ask: '', updatedAt: Date.now() - 60_000, ...over })
+const agent = (id: string, name: string) => ({ id, name, projectId: 'p1', avatar: {} }) as any
+const question = { requestId: 'q1', questions: [{ question: 'Ship today?', header: 'Ship', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No', description: 'Wait for QA' }] }] }
+const card = (id: string, title: string) => ({ id, kind: 'email.reply', title, subtitle: '', draft: 'Hi', action: 'Send' })
 
-const makeProject = (id: string, name: string): Project => ({
-  id, name, officePath: '/tmp/' + id, zones: [], group: undefined,
-} as any)
+function show(rows: ViewAgent[], { cards = [] as any[], open = rows.map(r => r.agentId) } = {}) {
+  const api = {
+    overview: { agents: vi.fn(async () => rows), answer: vi.fn(async () => ({ ok: true })), permit: vi.fn(async () => ({ ok: true })) },
+    approvals: { list: vi.fn(async () => cards), onChange: vi.fn(() => () => {}) }
+  }
+  ;(window as any).api = api
+  const on = { onOpenAgent: vi.fn(), onOpenButler: vi.fn(), onCloseSession: vi.fn(), onSwitchProject: vi.fn(), onClose: vi.fn() }
+  render(<OverviewPage projects={[]} agents={rows.filter(r => r.agentId !== 'butler').map(r => agent(r.agentId, r.agent))} activeTerminals={new Set(open)} activeHandoffAgentIds={new Set()} {...on} />)
+  return { api, ...on }
+}
 
-const makeAgent = (over: Partial<Agent>): Agent => ({
-  id: 'a-' + Math.random().toString(36).slice(2, 8),
-  projectId: 'p1',
-  zoneId: 'z1',
-  name: 'Agent',
-  role: 'coder',
-  type: 'human',
-  department: 'eng',
-  group: 'default',
-  order: 0,
-  status: 'waiting',
-  soul: '',
-  avatar: {} as any,
-  enabledSkills: [],
-  preferences: {} as any,
-  model: 'inherit',
-  effort: 'high',
-  ...over,
-} as any)
-
-const noop = () => {}
-
-beforeEach(() => {
-  ;(window as any).confirm = vi.fn(() => true)  // auto-accept confirms
-})
-
-describe('OverviewPage', () => {
-  it('renders the four KPI cards with correct counts', () => {
-    const projects = [makeProject('p1', 'Proj 1'), makeProject('p2', 'Proj 2')]
-    const agents = [
-      makeAgent({ id: 'w1', projectId: 'p1', status: 'working' }),
-      makeAgent({ id: 'w2', projectId: 'p1', status: 'working' }),
-      makeAgent({ id: 'i1', projectId: 'p1', status: 'waiting' }),
-      makeAgent({ id: 's1', projectId: 'p2', status: 'done' }),
-    ]
-    render(
-      <OverviewPage
-        projects={projects}
-        agents={agents}
-        activeTerminals={new Set(['w1', 'w2', 'i1'])}   // 3 open sessions
-        activeHandoffAgentIds={new Set(['w1'])}
-        agentTasks={{}}
-        onOpenAgent={noop}
-        onCloseSession={noop}
-        onClose={noop}
-      />
-    )
-    // KPI cards live in a specific grid; scope lookups to it so the
-    // "Projects" section header down below doesn't collide with the KPI.
-    const kpiScope = document.querySelector('.grid.grid-cols-4') as HTMLElement
-    expect(kpiScope).not.toBeNull()
-    const cards = kpiScope.querySelectorAll(':scope > *')
-    // Cards render in order: Projects, Agents, Open sessions, Handoffs.
-    expect(within(cards[0] as HTMLElement).getByText('2')).toBeInTheDocument()
-    expect(within(cards[1] as HTMLElement).getByText('4')).toBeInTheDocument()
-    expect(within(cards[2] as HTMLElement).getByText('3')).toBeInTheDocument()
-    expect(within(cards[3] as HTMLElement).getByText('1')).toBeInTheDocument()
-    // Descriptive sub-lines
-    expect(screen.getByText(/2 working now/)).toBeInTheDocument()
-    expect(screen.getByText(/1 closed/)).toBeInTheDocument()
+describe('OverviewPage, the decision desk', () => {
+  it('tells an agent that is blocked from one that only finished its turn', () => {
+    expect(kindOf(view({ state: 'needs', question }))).toBe('decide')
+    expect(kindOf(view({ state: 'needs', permissions: [{ requestId: 'p', tool: 'Bash', hint: 'ls' }] }))).toBe('decide')
+    expect(kindOf(view({ state: 'needs', ask: 'Which one?' }))).toBe('decide')
+    expect(kindOf(view({ state: 'needs' }))).toBe('replied')
+    expect(kindOf(view({ state: 'working' }))).toBe('working')
   })
 
-  it('lists working agents in Working now section', () => {
-    const agents = [
-      makeAgent({ id: 'w1', name: 'Alice', status: 'working' }),
-      makeAgent({ id: 'w2', name: 'Bob', status: 'waiting' }),
-    ]
-    render(
-      <OverviewPage
-        projects={[makeProject('p1', 'P')]}
-        agents={agents}
-        activeTerminals={new Set()}
-        activeHandoffAgentIds={new Set()}
-        agentTasks={{ w1: { title: 'building X', active: true } }}
-        onOpenAgent={noop}
-        onCloseSession={noop}
-        onClose={noop}
-      />
-    )
-    // The Working now count chip is next to the "Working now" heading.
-    const workingHeader = screen.getByText('Working now').parentElement!
-    expect(within(workingHeader).getByText('1')).toBeInTheDocument()
-    // Current in-flight task title should surface — this text only appears
-    // inside the Working now section (agentTasks doesn't render elsewhere).
-    expect(screen.getByText('building X')).toBeInTheDocument()
-    // Alice appears in Working now AND in the Projects grid avatar row —
-    // just assert at least once (not exactly one).
-    const aliceHits = screen.queryAllByText('Alice')
-    expect(aliceHits.length).toBeGreaterThan(0)
+  it('a single question is answered with one click on the option', async () => {
+    const { api } = show([view({ state: 'needs', question, task: 'Prepare the release' })])
+    const c = await screen.findByRole('article', { name: 'Ann needs you' })
+    expect(within(c).getByText('Ship today?')).toBeInTheDocument()
+    expect(within(c).getByText('Prepare the release')).toBeInTheDocument()
+    fireEvent.click(within(c).getByRole('button', { name: /^Yes/ }))
+    await waitFor(() => expect(api.overview.answer).toHaveBeenCalledWith('a1', 'q1', ['Yes']))
   })
 
-  it('Close session button calls onCloseSession only for idle-open agents', async () => {
-    const onCloseSession = vi.fn()
-    const agents = [
-      makeAgent({ id: 'working-1', name: 'Working One', status: 'working' }),
-      makeAgent({ id: 'idle-1', name: 'Idle One', status: 'waiting' }),
-      makeAgent({ id: 'idle-2', name: 'Idle Two', status: 'done' }),
-    ]
-    render(
-      <OverviewPage
-        projects={[makeProject('p1', 'P')]}
-        agents={agents}
-        activeTerminals={new Set(['working-1', 'idle-1', 'idle-2'])}
-        activeHandoffAgentIds={new Set()}
-        agentTasks={{}}
-        onOpenAgent={noop}
-        onCloseSession={onCloseSession}
-        onClose={noop}
-      />
-    )
-    // Working agent must NOT have a Close button (only idle ones do)
-    const closeButtons = screen.getAllByRole('button', { name: /^Close$/ })
-    expect(closeButtons).toHaveLength(2)
-    fireEvent.click(closeButtons[0])
-    // v2.15.9: click now opens the themed confirmDialog. Wait for it
-    // to mount then click "Close session" to actually fire the callback.
-    await new Promise((r) => setTimeout(r, 0))
-    fireEvent.click(screen.getByTestId('confirm-ok'))
-    await new Promise((r) => setTimeout(r, 0))
-    expect(onCloseSession).toHaveBeenCalledTimes(1)
-    // Must be one of the idle ids, never the working one
-    expect(onCloseSession.mock.calls[0][0]).not.toBe('working-1')
+  it('an own answer can be typed instead', async () => {
+    const { api } = show([view({ state: 'needs', question })])
+    fireEvent.change(await screen.findByLabelText('Your own answer: Ship today?'), { target: { value: 'On Monday' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }))
+    await waitFor(() => expect(api.overview.answer).toHaveBeenCalledWith('a1', 'q1', ['On Monday']))
   })
 
-  it('Close N idle button batch-closes only idle-open agents', async () => {
-    const onCloseSession = vi.fn()
-    const agents = [
-      makeAgent({ id: 'w1', status: 'working' }),
-      makeAgent({ id: 'i1', status: 'waiting' }),
-      makeAgent({ id: 'i2', status: 'done' }),
-    ]
-    render(
-      <OverviewPage
-        projects={[makeProject('p1', 'P')]}
-        agents={agents}
-        activeTerminals={new Set(['w1', 'i1', 'i2'])}
-        activeHandoffAgentIds={new Set()}
-        agentTasks={{}}
-        onOpenAgent={noop}
-        onCloseSession={onCloseSession}
-        onClose={noop}
-      />
-    )
-    const batchBtn = screen.getByRole('button', { name: /Close 2 ready/ })
-    fireEvent.click(batchBtn)
-    // v2.15.9: click opens confirmDialog — click through to fire callbacks.
-    await new Promise((r) => setTimeout(r, 0))
-    fireEvent.click(screen.getByTestId('confirm-ok'))
-    await new Promise((r) => setTimeout(r, 0))
-    expect(onCloseSession).toHaveBeenCalledTimes(2)
-    const closedIds = onCloseSession.mock.calls.map((c) => c[0]).sort()
-    expect(closedIds).toEqual(['i1', 'i2'])
+  it('several questions go out together, once each has an answer', async () => {
+    const two = { requestId: 'q2', questions: [question.questions[0], { question: 'Which sizes?', header: 'S', multiSelect: true, options: [{ label: 'S' }, { label: 'L' }] }] }
+    const { api } = show([view({ state: 'needs', question: two })])
+    fireEvent.click(await screen.findByRole('button', { name: /^Yes/ }))
+    expect(api.overview.answer).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Answer' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'S' }))
+    fireEvent.click(screen.getByRole('button', { name: 'L' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }))
+    await waitFor(() => expect(api.overview.answer).toHaveBeenCalledWith('a1', 'q2', ['Yes', ['S', 'L']]))
   })
 
-  it('Closed section shows agents without a mounted terminal', () => {
-    const agents = [
-      makeAgent({ id: 'open', name: 'Opened', status: 'waiting' }),
-      makeAgent({ id: 'zzz', name: 'Zzz', status: 'waiting' }),
-    ]
-    render(
-      <OverviewPage
-        projects={[makeProject('p1', 'P')]}
-        agents={agents}
-        activeTerminals={new Set(['open'])}
-        activeHandoffAgentIds={new Set()}
-        agentTasks={{}}
-        onOpenAgent={noop}
-        onCloseSession={noop}
-        onClose={noop}
-      />
-    )
-    const sleepingSection = screen.getByText('Closed').parentElement!
-    expect(within(sleepingSection).getByText('1')).toBeInTheDocument()
-    // Zzz appears somewhere on the page (Sleeping row + Projects grid tooltip).
-    // "Opened" appears in Projects grid too but we're asserting only that
-    // Zzz renders — the Sleeping count of 1 already proves the split.
-    expect(screen.getAllByText('Zzz').length).toBeGreaterThan(0)
+  it('allows or denies a tool, and says when that failed', async () => {
+    const { api } = show([view({ state: 'needs', permissions: [{ requestId: 'p1', tool: 'Bash', hint: 'rm -rf build' }] })])
+    expect(await screen.findByText('rm -rf build')).toBeInTheDocument()
+    api.overview.permit.mockResolvedValueOnce({ ok: false, error: 'already_answered' } as any)
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Already answered')
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    await waitFor(() => expect(api.overview.permit).toHaveBeenLastCalledWith('a1', 'p1', true))
   })
 
-  it('clicking a sleeping agent triggers onOpenAgent', () => {
-    const onOpenAgent = vi.fn()
-    const agent = makeAgent({ id: 'zzz', name: 'Wake Me' })
-    render(
-      <OverviewPage
-        projects={[makeProject('p1', 'P')]}
-        agents={[agent]}
-        activeTerminals={new Set()}
-        activeHandoffAgentIds={new Set()}
-        agentTasks={{}}
-        onOpenAgent={onOpenAgent}
-        onCloseSession={noop}
-        onClose={noop}
-        onSwitchProject={noop}
-      />
-    )
-    fireEvent.click(screen.getByText('Wake Me'))
-    expect(onOpenAgent).toHaveBeenCalledWith(agent)
+  it("Butler's cards are one card that opens Approve", async () => {
+    const { onOpenButler } = show([], { cards: [card('1', 'Kim · Invoice'), card('2', 'Lee · Contract')] })
+    const c = await screen.findByRole('article', { name: 'Butler to approve' })
+    expect(within(c).getByText('Invoice')).toBeInTheDocument()
+    fireEvent.click(within(c).getByRole('button', { name: 'Review' }))
+    expect(onOpenButler).toHaveBeenCalledWith('approve')
   })
 
-  it('close X button calls onClose', () => {
-    // v2.9.0: Overview page must have an explicit close affordance.
-    // User: "再次点击[sidebar Overview]才关闭也太傻了".
-    const onClose = vi.fn()
-    render(
-      <OverviewPage
-        projects={[makeProject('p1', 'P')]}
-        agents={[]}
-        activeTerminals={new Set()}
-        activeHandoffAgentIds={new Set()}
-        agentTasks={{}}
-        onOpenAgent={noop}
-        onCloseSession={noop}
-        onSwitchProject={noop}
-        onClose={onClose}
-      />
-    )
-    fireEvent.click(screen.getByRole('button', { name: /Close Overview/i }))
-    expect(onClose).toHaveBeenCalledTimes(1)
+  it('shows what each agent was told and said, newest first; off for days is only in the hive', async () => {
+    const { onOpenAgent } = show([
+      view({ agentId: 'old', agent: 'Olga', state: 'off', task: 'Ancient task', updatedAt: Date.now() - 9 * 86_400_000 }),
+      view({ agentId: 'i1', agent: 'Ivy', task: 'Fix login', reply: 'Login works again', updatedAt: Date.now() - 3_600_000 }),
+      view({ agentId: 'i2', agent: 'Max', task: 'Write docs', reply: 'Docs are in', updatedAt: Date.now() - 60_000 })
+    ])
+    const list = await screen.findByRole('region', { name: 'Activity' })
+    await within(list).findByText('Login works again')
+    expect(within(list).getAllByRole('button', { name: /^Open (Ivy|Max)$/ }).map(b => b.getAttribute('aria-label'))).toEqual(['Open Max', 'Open Ivy'])
+    expect(within(list).queryByText('Ancient task')).toBeNull()
+    fireEvent.click(within(screen.getByRole('region', { name: 'Hive' })).getByRole('button', { name: /^Olga/ }))
+    expect(onOpenAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'old' }))
   })
 
-  it('clicking a project card header calls onSwitchProject with that project id', () => {
-    // v2.7.0 fix: project cards used to be inert divs. User could see the
-    // Projects grid but had no way to jump into a project from Overview
-    // (only per-avatar clicks routed anywhere). Make the header a real
-    // button that switches to the project's office view.
-    const onSwitchProject = vi.fn()
-    render(
-      <OverviewPage
-        projects={[makeProject('p1', 'Alpha'), makeProject('p2', 'Beta')]}
-        agents={[]}
-        activeTerminals={new Set()}
-        activeHandoffAgentIds={new Set()}
-        agentTasks={{}}
-        onOpenAgent={noop}
-        onCloseSession={noop}
-        onClose={noop}
-        onSwitchProject={onSwitchProject}
-      />
-    )
-    // The Beta project card header (inside the Projects section grid).
-    // Two "Beta" texts appear on the page: the KPI card "Projects" and
-    // the actual project card. Use role=button + name to disambiguate.
-    fireEvent.click(screen.getByTitle('Open Beta'))
-    expect(onSwitchProject).toHaveBeenCalledWith('p2')
+  it('Close is offered only for sessions that rest; closing all skips one that started work meanwhile', async () => {
+    const rows = [view({ agentId: 'w', agent: 'Wes', state: 'working' }), view({ agentId: 'r', agent: 'Ria', state: 'needs' }), view({ agentId: 'i', agent: 'Ian' }), view({ agentId: 'd', agent: 'Dee', state: 'needs', question })]
+    const { api, onCloseSession } = show(rows)
+    await screen.findByRole('button', { name: 'Close Ria' })
+    expect(screen.queryByRole('button', { name: 'Close Wes' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Close 2 ready' }))
+    api.overview.agents.mockResolvedValue(rows.map(r => (r.agentId === 'i' ? { ...r, state: 'working' as const } : r)))
+    fireEvent.click(await screen.findByTestId('confirm-ok'))
+    await waitFor(() => expect(onCloseSession.mock.calls).toEqual([['r']]))
+  })
+
+  it('Esc and the X close it', async () => {
+    const { onClose } = show([])
+    fireEvent.click(screen.getByRole('button', { name: /Close Overview/ }))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(await screen.findByText('Nothing to decide')).toBeInTheDocument()
   })
 })

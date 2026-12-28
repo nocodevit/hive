@@ -312,28 +312,28 @@
 
   /* ---------- 🎆 New Year (limited, Dec 30 – Jan 5), dark: dark plum, rose gold acts, lavender asks. NewYearFX.tsx paints the light ---------- */
   [data-palette='new-year'] {
-    --bg-primary: #0d080a;
-    --bg-secondary: #140e11;
-    --bg-tertiary: #1f161a;
-    --bg-hover: #2b1e23;
-    --bg-active: #38272e;
-    --bg-terminal: #110b0e;
-    --border-default: #3a2930;
-    --border-subtle: #271b20;
-    --text-primary: #fbf3f0;
-    --text-secondary: #dfcfcd;
-    --text-muted: #a8928f;
-    --text-on-purple: #2a0f12;
-    --accent: #ffbea6;
-    --accent-hover: #ffd2bd;
-    --accent-subtle: #35221f;
-    --accent-muted: #ff92b8;
-    --status-working: #ffbea6;
-    --status-waiting: #beaaff;
-    --status-done: #7d6a6b;
-    --status-danger: #ff6f61;
-    --sidebar-bg: #0a0608;
-    --sidebar-active: #2e1e1e;
+    --bg-primary: #0c080b;
+    --bg-secondary: #130d12;
+    --bg-tertiary: #1e151b;
+    --bg-hover: #2a1d26;
+    --bg-active: #382632;
+    --bg-terminal: #100a0e;
+    --border-default: #392833;
+    --border-subtle: #261a22;
+    --text-primary: #fbf3f8;
+    --text-secondary: #dccdd6;
+    --text-muted: #a5919d;
+    --text-on-purple: #2b0719;
+    --accent: #ff8abe;
+    --accent-hover: #ffabd1;
+    --accent-subtle: #371a29;
+    --accent-muted: #d9619a;
+    --status-working: #ff8abe;
+    --status-waiting: #f4d068;
+    --status-done: #7b6873;
+    --status-danger: #ff4d6a;
+    --sidebar-bg: #090508;
+    --sidebar-active: #2d1823;
     color-scheme: dark;
   }
 
@@ -393,28 +393,30 @@
 
   /* Rose Gold by day. */
   [data-palette='new-year'][data-theme='light'] {
-    --bg-primary: #fdf5f4;
+    --bg-primary: #fdf4f9;
     --bg-secondary: #ffffff;
-    --bg-tertiary: #fbeeec;
-    --bg-hover: #f7e1de;
-    --bg-active: #f1d0cc;
-    --bg-terminal: #fffaf9;
-    --border-default: #efd3cf;
-    --border-subtle: #f7e6e3;
-    --text-primary: #341a20;
-    --text-secondary: #623f47;
-    --text-muted: #85666d;
+    --bg-tertiary: #fbecf4;
+    --bg-hover: #f7dfeb;
+    --bg-active: #f1cbde;
+    --bg-terminal: #fffafd;
+    --border-default: #efd0e0;
+    --border-subtle: #f7e4ed;
+    --text-primary: #331727;
+    --text-secondary: #613c51;
+    --text-muted: #83647a;
     --text-on-purple: #ffffff;
-    --accent: #ab5148;
-    --accent-hover: #8f3f38;
-    --accent-subtle: #fbe5e0;
-    --accent-muted: #d6508a;
-    --status-working: #ab5148;
-    --status-waiting: #7a5cd0;
-    --status-done: #a08a8e;
-    --status-danger: #c9302c;
-    --sidebar-bg: #fbefed;
-    --sidebar-active: #f6dcd7;
+    --accent: #c22a76;
+    --accent-hover: #a01f60;
+    --accent-subtle: #fde3ef;
+    --accent-muted: #d9508f;
+    --status-working: #c22a76;
+    --status-waiting: #8f6a00;
+    --ask-fill: #f2c84b;
+    --ask-ink: #331727;
+    --status-done: #9f8897;
+    --status-danger: #c81e3e;
+    --sidebar-bg: #fbedf4;
+    --sidebar-active: #f7d8e7;
     color-scheme: light;
   }
 
@@ -595,25 +597,25 @@ body {
 
 /* 🎆 New Year: the same for its plum glass. */
 :root[data-palette='new-year'][data-theme='dark'] {
-  --crush-pepper: #110b0e;
-  --crush-bbq: #1b1317;
-  --crush-charcoal: #2a1e23;
-  --crush-oyster: #75625f;
-  --crush-squid: #a8928f;
-  --crush-ash: #ecdfdc;
-  --crush-butter: #fbf3f0;
-  --crush-sriracha: #ff6f61;
+  --crush-pepper: #100a0e;
+  --crush-bbq: #1a1217;
+  --crush-charcoal: #291d25;
+  --crush-oyster: #73606c;
+  --crush-squid: #a5919d;
+  --crush-ash: #eadde5;
+  --crush-butter: #fbf3f8;
+  --crush-sriracha: #ff4d6a;
   --crush-julep: #8fdcb4;
-  --crush-zest: #ffe0a8;
+  --crush-zest: #f4d068;
   --crush-malibu: #a9c4ff;
-  --crush-dolly: #ff9cc6;
+  --crush-dolly: #ff8abe;
   --crush-bok: #9fdccb;
   --crush-violet: #beaaff;
-  --crush-mochi: #ff9cc6;
+  --crush-mochi: #ff8abe;
   --crush-blush: #ffb8cf;
   --crush-guac: #8fdcb4;
-  --crush-salmon: #ff8f86;
-  --crush-cumin: #e3bd97;
+  --crush-salmon: #ff8aa5;
+  --crush-cumin: #d6c384;
 }
 
 :root[data-palette='new-year-blue'][data-theme='dark'] {
@@ -1181,3 +1183,31 @@ pre .hive-code-copy:hover {
 /* Find in chat (ChatFind.tsx) */
 ::highlight(hive-find) { background-color: rgba(251, 191, 36, 0.35); color: inherit; }
 ::highlight(hive-find-current) { background-color: #f59e0b; color: #1a1128; }
+
+/* ── Overview: the decision desk ─────────────────────────────────────── */
+.ov { container-type: inline-size }
+.ov-body { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 20px; align-items: start }
+@container (max-width: 900px) { .ov-body { grid-template-columns: minmax(0, 1fr) } .ov-hive { order: -1 } }
+.ov-comb { --w: 86px; display: grid; justify-content: center; padding: 4px 0 8px }
+.ov-comb > div { display: flex; gap: 5px; justify-content: center }
+.ov-comb > div + div { margin-top: calc(var(--w) * -.23) }
+.ov-cell { --c: 0%; --tone: var(--accent); position: relative; display: grid; place-items: center; width: var(--w); height: calc(var(--w) * 1.1547); cursor: pointer; color: var(--text-primary); transition: transform 220ms cubic-bezier(.2,.8,.2,1) }
+.ov-cell::before, .ov-cell::after { content: ''; position: absolute; inset: 0; -webkit-mask: var(--hex) center / 100% 100% no-repeat; mask: var(--hex) center / 100% 100% no-repeat }
+.ov-cell::before { background: color-mix(in srgb, var(--tone) 42%, transparent) }
+.ov-cell::after { inset: 1.5px; background: linear-gradient(0deg, color-mix(in srgb, var(--accent) 26%, var(--bg-secondary)) 0 var(--c), color-mix(in srgb, var(--accent) 7%, var(--bg-secondary)) var(--c)) }
+.ov-cell:hover { transform: translateY(-3px) }
+.ov-cell:active { transform: scale(.96) }
+.ov-cell:focus-visible { outline: none }
+.ov-cell:focus-visible::before { background: var(--text-primary) }
+.ov-cell > span { position: relative; z-index: 1; display: grid; justify-items: center; gap: 1px; width: 84%; text-align: center }
+.ov-cell b, .ov-cell small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ov-cell b { font-size: 12.5px; font-weight: 600; line-height: 1.3 }
+.ov-cell small { font-size: 10.5px; color: var(--text-muted) }
+.ov-cell[data-kind='working']::before { background: var(--status-working) }
+.ov-cell[data-kind='replied']::before { background: var(--status-waiting) }
+.ov-cell[data-kind='decide']::before, .ov-cell[data-kind='decide']::after { background: var(--ask-fill, var(--status-waiting)) }
+.ov-cell[data-kind='decide'] :is(b, small) { color: var(--ask-ink, var(--bg-primary)) }
+.ov-cell[data-kind='off'] { color: var(--text-muted) }
+.ov-cell[data-kind='off']::before { background: var(--border-default) }
+.ov-cell[data-kind='off']::after { background: var(--bg-primary) }
+@media (prefers-reduced-motion: reduce) { .ov-cell { transition: none } }

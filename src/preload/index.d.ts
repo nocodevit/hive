@@ -8,6 +8,8 @@ type FeishuStatus =
 type ButlerAgentRow = {
   agentId: string; agent: string; projectId: string; project: string
   role: string; note: string; chatLive: boolean; activity: 'working' | 'waiting' | 'off'; updatedAt: number
+  /** Mid-turn, but blocked on a question or permission (only from butler.agents). */
+  asks?: boolean
 }
 
 type JiraConnectionView = { mode: 'auto' | 'mcp' | 'rest'; url: string; email: string; hasToken: boolean; mcp: boolean; using: 'mcp' | 'rest' | null }
@@ -138,6 +140,11 @@ declare global {
         fromApproval: (id: string, note?: string) => Promise<import('../renderer/src/lib/butler-todos').TodoView | null>
         sendBack: (id: string, note: string) => Promise<{ ok: boolean; error?: string }>
         onChange: (cb: () => void) => () => void
+      }
+      overview: {
+        agents: () => Promise<import('../main/remoteView/server').ViewAgent[]>
+        answer: (agentId: string, requestId: string, answers: (string | string[])[]) => Promise<{ ok: boolean; error?: string }>
+        permit: (agentId: string, requestId: string, allow: boolean) => Promise<{ ok: boolean; error?: string }>
       }
       approvals: {
         list: () => Promise<ApprovalItem[]>

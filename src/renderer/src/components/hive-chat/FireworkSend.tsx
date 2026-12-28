@@ -1,5 +1,5 @@
 const CSS = `
-.hfs { position: relative; flex-shrink: 0; width: 30px; height: 30px; padding: 0; border: none; border-radius: 9px; cursor: pointer; color: var(--text-on-purple); background: linear-gradient(135deg, rgb(var(--ny-cream)), rgb(var(--ny-a)) 50%, rgb(var(--ny-b))); box-shadow: 0 0 18px -4px rgba(var(--ny-a),.85); transition: filter 150ms, box-shadow 150ms }
+.hfs { position: relative; flex-shrink: 0; width: 30px; height: 30px; padding: 0; border: none; border-radius: 9px; cursor: pointer; color: var(--text-on-purple); background: var(--ny-face); box-shadow: 0 0 18px -4px rgba(var(--ny-a),.85); transition: filter 150ms, box-shadow 150ms }
 .hfs:not(:disabled):hover { filter: brightness(1.07) }
 .hfs:disabled { cursor: default }
 .hfs:disabled:not(.burst) { color: var(--text-muted); background: color-mix(in srgb, var(--text-primary) 8%, transparent); box-shadow: none }
@@ -16,7 +16,7 @@ const CSS = `
 const COLORS = ['cream', 'a', 'b', 'spark'].map(c => `rgb(var(--ny-${c}))`)
 const at = (deg: number, r: number) => `${(15 + Math.cos((deg * Math.PI) / 180) * r).toFixed(2)} ${(15 + Math.sin((deg * Math.PI) / 180) * r).toFixed(2)}`
 
-/** Send, New Year style: a line-drawn firework on the skin's gold. When a message goes, it opens and its rays shoot out past the rim. */
+/** Send, New Year style: a line-drawn firework on the skin's color. When a message goes, it opens and its rays shoot out past the rim. */
 export function FireworkSend({ enabled, lit, onPress }: { enabled: boolean; lit: boolean; onPress: () => void }) {
   return (
     <button onClick={() => { if (enabled) onPress() }} disabled={!enabled && !lit} title="Send (Enter)" aria-label="Send" className={`hfs${lit ? ' burst' : ''}`}>
