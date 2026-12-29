@@ -620,7 +620,7 @@ export default function Terminal({ id, agentId, agentName, cwd, visible, autoRun
           mounted so the underlying `claude --print` subprocess survives
           agent switches. Shown/hidden via CSS. */}
       {chatEverOpened && (
-        <div style={{
+        <div className="hive-chat-ground" style={{
           position: 'absolute',
           inset: 0,
           zIndex: 100,
@@ -644,7 +644,7 @@ export default function Terminal({ id, agentId, agentName, cwd, visible, autoRun
         </div>
       )}
       {/* xterm.js — the one and only renderer. Pretty mode layers decorations on top. */}
-      <div
+      <div data-xterm
         ref={containerRef}
         data-terminal-id={id}
         onDragOver={(e) => e.preventDefault()}

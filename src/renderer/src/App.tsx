@@ -50,7 +50,8 @@ import { HalloweenFX } from './components/HalloweenFX'
 import { ChristmasFX, FairyLights } from './components/ChristmasFX'
 import { NewYearFX, NewYearBadge, GoldLights } from './components/NewYearFX'
 import { BotanicFX } from './components/BotanicFX'
-import { availablePalettes, seasonTakeover, isLimited, isNewYear, SEASONS, botanicTakeover, type Palette, PALETTE_META, loadPalette, applyPalette, STYLES, type Style, STYLE_META, loadStyle, applyStyle } from './palette'
+import { GlassFX } from './components/GlassFX'
+import { availablePalettes, seasonTakeover, isLimited, isNewYear, SEASONS, botanicTakeover, type Palette, PALETTE_META, loadPalette, applyPalette, STYLES, type Style, STYLE_META, loadStyle, applyStyle, toggledGlass } from './palette'
 import { OverviewPage } from './components/OverviewPage'
 import { formatTimeSince } from './timeSince'
 import { ManyAgentsBanner, useRunningAgentCount } from './components/ManyAgentsBanner'
@@ -69,12 +70,24 @@ function StatusDot({ status }: { status: Agent['status'] }) {
   return <span className={`inline-block w-2 h-2 rounded-full ${colors[status]}`} />
 }
 
+const CORNER = 'hive-corner no-drag w-[30px] h-[30px] rounded-full flex-shrink-0 flex items-center justify-center shadow-sm bg-bg-secondary text-text-primary hover:bg-bg-hover transition-colors cursor-pointer'
+
+function GlassToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button onClick={onToggle} aria-label="Liquid Glass" aria-pressed={on} title={on ? 'Turn off Liquid Glass' : 'Turn on Liquid Glass'}
+      className={on ? CORNER.replace('bg-bg-secondary text-text-primary hover:bg-bg-hover', 'bg-accent text-text-on-purple hover:bg-accent-hover') : CORNER}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2.7 17.7 9a8 8 0 1 1-11.4 0Z" /><path d="M8.5 15a3.6 3.6 0 0 0 3 3.2" />
+      </svg>
+    </button>
+  )
+}
+
 function ThemeToggle({ theme, onToggle }: { theme: string; onToggle: () => void }) {
   return (
     <button
       onClick={onToggle}
-      className="no-drag w-7 h-7 rounded-lg flex items-center justify-center
-        bg-bg-hover hover:bg-bg-active transition-colors cursor-pointer"
+      className={CORNER}
       title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
     >
       {theme === 'dark' ? (
@@ -1010,11 +1023,14 @@ export default function App() {
         listening={wakeListening}
         onClick={() => setButlerOpen(o => !o)}
       />
+      <GlassToggle on={style === 'glass'} onToggle={() => setStyle(toggledGlass)} />
+      <ThemeToggle theme={theme} onToggle={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />
     </div>
   )
 
   return (
-    <div className={`flex flex-col h-screen text-text-primary ${['botanic', 'christmas', 'new-year', 'new-year-blue'].includes(palette) ? '' : 'bg-sidebar-bg'}`}>
+    <div data-screen={mainScreen} className={`flex flex-col h-screen text-text-primary ${style === 'glass' || ['botanic', 'christmas', 'new-year', 'new-year-blue'].includes(palette) ? '' : 'bg-sidebar-bg'}`}>
+      {style === 'glass' && <GlassFX wall={palette !== 'botanic'} />}
       {palette === 'halloween' && <HalloweenFX />}
       {palette === 'christmas' && <ChristmasFX light={theme === 'light'} />}
       {isNewYear(palette) && <NewYearFX skin={palette} light={theme === 'light'} />}
@@ -1037,7 +1053,6 @@ export default function App() {
       <SidebarTree
         version={__APP_VERSION__}
         width={panelWidths.projects}
-        themeToggle={<ThemeToggle theme={theme} onToggle={() => setTheme(theme === 'dark' ? 'light' : 'dark')} />}
         projects={projects}
         setProjects={setProjects}
         agents={displayAgents}
@@ -1319,9 +1334,10 @@ export default function App() {
           </div>
           {selectedAgent && (
             <div className="no-drag flex items-center gap-1.5 flex-shrink-0">
-              <div className="inline-flex gap-0.5 p-[3px] rounded-[10px] bg-sidebar-bg">
+              <div className="hive-seg inline-flex gap-0.5 p-[3px] rounded-[10px] bg-sidebar-bg">
               <button
                 onClick={() => setMainView('terminal')}
+                aria-pressed={mainView === 'terminal'}
                 className={`px-3 py-[5px] rounded-lg text-[12px] transition-colors cursor-pointer ${
                   mainView === 'terminal'
                     ? 'bg-bg-secondary text-text-primary font-semibold shadow-sm'
@@ -1332,6 +1348,7 @@ export default function App() {
               </button>
               <button
                 onClick={() => setMainView('editor')}
+                aria-pressed={mainView === 'editor'}
                 className={`px-3 py-[5px] rounded-lg text-[12px] transition-colors cursor-pointer ${
                   mainView === 'editor'
                     ? 'bg-bg-secondary text-text-primary font-semibold shadow-sm'
@@ -1342,6 +1359,7 @@ export default function App() {
               </button>
               <button
                 onClick={() => setMainView('logs')}
+                aria-pressed={mainView === 'logs'}
                 className={`px-3 py-[5px] rounded-lg text-[12px] transition-colors cursor-pointer ${
                   mainView === 'logs'
                     ? 'bg-bg-secondary text-text-primary font-semibold shadow-sm'
@@ -2363,7 +2381,7 @@ export default function App() {
             return (
               <div
                 key={agentId}
-                className="absolute inset-0"
+                className="hive-chat-ground absolute inset-0"
                 style={{
                   background: CHAT.bg,
                   visibility: isVisible ? 'visible' : 'hidden',
@@ -2994,11 +3012,11 @@ export default function App() {
           so users can switch back to a project view with one click. */}
       {mainScreen === 'overview' && (
         <div
-          className="fixed top-0 right-0 bottom-0 z-30 bg-bg-primary"
+          className="hive-overview fixed right-0 bottom-0 z-30 bg-bg-primary rounded-tl-[18px] overflow-hidden"
           // v2.9.3: no-drag on the whole Overview overlay — click hits
           // any interactive element (esp. the close X) on the FIRST
           // press, not the 2nd/3rd after macOS auto-focuses the window.
-          style={{ left: panelWidths.projects, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          style={{ top: palette === 'botanic' ? 60 : 44, left: panelWidths.projects, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           <OverviewPage
             projects={projects}

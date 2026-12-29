@@ -1,4 +1,5 @@
 import { useState, type ReactNode, type MouseEvent, type Dispatch, type SetStateAction } from 'react'
+import { HiveMark } from './HiveMark'
 import type { Project, Agent } from '../types'
 import { AvatarPreview } from './AvatarEditor'
 import { NoteTag } from '../noteTag'
@@ -37,7 +38,6 @@ const Plus = ({ size = 13 }: { size?: number }) => (
 export interface SidebarTreeProps {
   version: string
   width: number
-  themeToggle: ReactNode
   projects: Project[]
   setProjects: Dispatch<SetStateAction<Project[]>>
   agents: Agent[]
@@ -272,10 +272,10 @@ export function SidebarTree(p: SidebarTreeProps) {
   return (
     <div className="hive-sidebar flex flex-col flex-shrink-0 pl-2.5" style={{ width: p.width }}>
       <div className="drag-region flex items-center gap-2 px-2 pt-1 pb-2.5">
+        <HiveMark />
         <h2 className="no-drag text-[14px] font-bold text-text-primary">
           Hive<span className="ml-1.5 text-[11px] font-medium text-text-muted">v{p.version}</span>
         </h2>
-        <span className="ml-auto">{p.themeToggle}</span>
       </div>
 
       <div className="rounded-xl bg-bg-secondary/70 border border-border p-1 space-y-px">

@@ -160,7 +160,11 @@ Source of truth: `ui-preview-unified.html` (scheme B, approved 2026-10-09).
   long sessions are easy on the eyes.
 - The composer (`.hive-composer`) has a neon outline in the accent, stronger
   on focus.
-- Both styles (Accent, Prime) work with every palette.
+- All three styles (Accent, Prime, Liquid Glass) work with every palette.
+- 💧 Liquid Glass (`assets/glass.css`, `GlassFX.tsx`): colors come only from the palette's tokens.
+  The pane is `::before`, never `backdrop-filter` on the element: that would trap the fixed menus inside it.
+  Reading surfaces are 78% solid, the sidebar 46% (by day 58% and 26%, with an accent edge); only the sidebar bends light. Nothing moves by itself.
+  The title bar's top right holds Butler, 💧 and light/dark, on every screen.
 - Status colors only on small dots.
 
 - `--status-working` is green in every skin; a skin never recolors it (gold or pink there reads as another state).

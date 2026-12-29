@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   STYLES, STYLE_META, type Style,
-  loadStyle, applyStyle,
+  loadStyle, applyStyle, toggledGlass,
   PALETTES,
 } from '../palette'
 
@@ -18,8 +18,8 @@ describe('Style module', () => {
     document.documentElement.removeAttribute('data-palette')
   })
 
-  it('lists the two shipped styles in expected order', () => {
-    expect(STYLES).toEqual(['accent', 'prime'])
+  it('lists the shipped styles in expected order', () => {
+    expect(STYLES).toEqual(['accent', 'prime', 'glass'])
   })
 
   it('every style has metadata + compatible palette set', () => {
@@ -78,6 +78,13 @@ describe('Style module', () => {
     const returned = applyStyle('prime', 'tech-blue')
     expect(returned).toBe('tech-blue')
     expect(document.documentElement.getAttribute('data-palette')).toBe('tech-blue')
+  })
+
+  it('the title bar button turns glass on, and off again to the style before it', () => {
+    expect(toggledGlass('prime')).toBe('glass')
+    expect(toggledGlass('glass')).toBe('prime')
+    localStorage.clear()
+    expect(toggledGlass('glass')).toBe('accent')
   })
 
   it('round-trip: applyStyle → loadStyle preserves', () => {

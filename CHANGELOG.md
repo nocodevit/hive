@@ -7,6 +7,27 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.51.0] — 2026-12-29
+
+##### Liquid Glass
+
+- **A new look for every theme.** The sidebar, chat, files and Overview are panes of glass over soft light in your theme's own colors. The sidebar bends the light at its edge.
+- **Turn it on with the 💧 button** at the top right, or in App Settings › Visual style. Click again to go back.
+
+##### Overview
+
+- **It is now a decision desk.** What needs you is at the top, with the question and its answers, or the command to allow. Answer there without opening the chat.
+- **Below it**, who is working, who replied and what each one last said, newest first.
+- The hive on the right shows every agent. Click a cell to open its chat.
+
+##### Look
+
+- **Light/dark is at the top right**, on every screen, and a Hive mark in your theme's color is at the top left.
+- **Working is always green**, in every theme.
+- **New Year Rose Gold** keeps pink and gold apart: no more orange, and the gold is bright.
+
+---
+
 ## [2.50.1] — 2026-12-27
 
 ##### Holiday skins

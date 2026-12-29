@@ -136,7 +136,7 @@ export function OverviewPage(p: OverviewPageProps) {
             <div className="min-w-0 space-y-5">
             <section aria-label="Decide">
               <Head title="Decide" count={total} hot />
-              <div className={`${PANEL} ${total ? 'border-[var(--ask-line,color-mix(in_srgb,var(--status-waiting)_45%,transparent))]' : 'border-border'}`}>
+              <div data-hot={total ? '' : undefined} className={`${PANEL} ${total ? 'border-[var(--ask-line,color-mix(in_srgb,var(--status-waiting)_45%,transparent))]' : 'border-border'}`}>
                 {total === 0 && <p className="px-4 py-3 text-[13px] leading-5 text-text-muted">{rows ? 'Nothing to decide' : 'Loading…'}</p>}
                 <AnimatePresence initial={false} mode="popLayout">
                   {decide.map(({ a }) => (
@@ -174,7 +174,7 @@ export function OverviewPage(p: OverviewPageProps) {
   )
 }
 
-const PANEL = 'rounded-2xl bg-bg-secondary border divide-y divide-border-subtle overflow-hidden'
+const PANEL = 'ov-panel rounded-2xl bg-bg-secondary border divide-y divide-border-subtle overflow-hidden'
 const Head = ({ title, count, hot, action }: { title: string; count: number; hot?: boolean; action?: ReactNode }) => (
   <div className="flex items-center gap-2 mb-2 h-5">
     <h2 className="text-[13px] font-heading font-semibold text-text-primary">{title}</h2>
@@ -350,7 +350,7 @@ function Hive({ all, onOpen }: { all: { a: ViewAgent; kind: Kind }[]; onOpen: (i
   return (
     <section aria-label="Hive" className="ov-hive">
       <Head title="Hive" count={others.length} />
-      <div className="rounded-2xl bg-bg-secondary border border-border p-4">
+      <div className="ov-panel rounded-2xl bg-bg-secondary border border-border p-4">
       <div className="ov-comb" style={{ '--hex': `url("${hexUrl}")` } as CSSProperties}>
         {rows.map((r, i) => (
           <div key={i}>

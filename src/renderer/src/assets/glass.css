@@ -1,0 +1,99 @@
+/* 💧 Liquid Glass — a visual style, for every palette. GlassFX.tsx paints the
+   light behind it and bends that light at the edge of the sidebar.
+
+   The glass is a pseudo-element, never the element itself: backdrop-filter on
+   an element would make it the containing block of the menus and dialogs
+   (position: fixed) rendered inside it. No `isolation` either: at z-index -1 the
+   pane lies on the wallpaper, below everything else in the window. */
+@property --lg-turn { syntax: '<angle>'; inherits: false; initial-value: 310deg }
+
+:root[data-style='glass'] {
+  --lg-rim: 1;
+  /* By day the panes are clearer and their edge is drawn in the accent: white on white is no glass. */
+  --lg-sheet: 58%; --lg-side: 26%;
+  --lg-edge: 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent), inset 0 0 22px -4px color-mix(in srgb, var(--accent) 26%, transparent), inset 0 2px 2px #fff;
+  --lg-drop: 0 18px 46px -18px color-mix(in srgb, var(--text-primary) 34%, transparent), 0 1px 4px color-mix(in srgb, var(--text-primary) 9%, transparent);
+  --lg-spring: cubic-bezier(.2, 1.25, .35, 1);
+  /* The light behind the glass: two glows and the lines. */
+  --lg-glow-a: var(--accent-muted);
+  --lg-glow-b: var(--accent-muted);
+}
+:root[data-style='glass'][data-theme='dark'] { --lg-rim: .72; --lg-sheet: 78%; --lg-side: 46%; --lg-edge: 0 0 transparent; --lg-drop: 0 18px 50px -14px rgba(0, 0, 0, .6), 0 2px 8px rgba(0, 0, 0, .22) }
+/* Pink stays on grey in the dark; the New Year skins keep their own light (NewYearFX.tsx). */
+:root[data-style='glass'][data-palette='future-pink'][data-theme='dark'] { --lg-glow-a: var(--bg-active); --lg-glow-b: var(--bg-active) }
+:root[data-style='glass'][data-palette='new-year'] { --lg-glow-a: #ec4096; --lg-glow-b: #ec4096 }
+:root[data-style='glass'][data-palette='new-year'][data-theme='light'] { --lg-glow-a: #ff96c8; --lg-glow-b: #ff96c8 }
+:root[data-style='glass'][data-palette='new-year-blue'] { --lg-glow-a: #46a0ff; --lg-glow-b: #ffba54 }
+:root[data-style='glass'][data-palette='new-year-blue'][data-theme='light'] { --lg-glow-a: #8eceff; --lg-glow-b: #ffd688 }
+
+:root[data-style='glass']:not([data-palette='botanic']) body { background: var(--sidebar-bg) }
+.lg-wall { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none }
+
+/* ── panes ── */
+:root[data-style='glass'] :is(.hive-card:not(:where([class~='group/pr'])), .hive-sidebar, .ov-panel) {
+  background: transparent !important; border-color: transparent; backdrop-filter: none;
+}
+:root[data-style='glass'] :is(.hive-card:not(:where([class~='group/pr'])), .ov-panel) { border-radius: 22px; box-shadow: var(--lg-drop) }
+:root[data-style='glass'] :is(.hive-card:not(:where(.fixed)):not(:where([class~='group/pr'])), .hive-sidebar, .ov-panel) { position: relative }
+:root[data-style='glass'] .hive-sidebar { border: 0; box-shadow: none; padding: 6px 8px 0 14px }
+:root[data-style='glass'] :is(.hive-card:not(:where([class~='group/pr'])), .hive-sidebar, .ov-panel)::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: color-mix(in srgb, var(--bg-secondary) var(--lg-sheet), transparent); backdrop-filter: blur(9px);
+  box-shadow: var(--lg-edge), inset 0 1px 1px rgba(255, 255, 255, .22), inset 0 10px 22px -14px rgba(255, 255, 255, .42), inset 0 -12px 24px -18px rgba(255, 255, 255, .3);
+}
+:root[data-style='glass'] .hive-sidebar::before {
+  left: 6px; border-radius: 22px; background: color-mix(in srgb, var(--bg-secondary) var(--lg-side), transparent);
+  backdrop-filter: blur(3px) var(--lg-bend, blur(8px)); box-shadow: var(--lg-edge), inset 0 1px 1px rgba(255, 255, 255, .22), inset 0 10px 22px -14px rgba(255, 255, 255, .42), inset 0 -12px 24px -18px rgba(255, 255, 255, .3), var(--lg-drop);
+}
+/* What floats over other text is nearly solid. */
+:root[data-style='glass'] .hive-card:is(.fixed, .shadow-e3)::before { background: color-mix(in srgb, var(--bg-secondary) 93%, transparent); backdrop-filter: blur(22px) }
+/* The rim: light that runs round the edge and follows the pointer a little. */
+:root[data-style='glass'] :is(.hive-card:not(:where([class~='group/pr'])), .hive-sidebar, .ov-panel)::after {
+  --lg-turn: inherit;
+  content: ''; position: absolute; inset: 0; z-index: 6; border-radius: inherit; pointer-events: none; padding: 1.2px;
+  background: conic-gradient(from var(--lg-turn), rgba(255, 255, 255, var(--lg-rim)), rgba(255, 255, 255, .12) 17%, rgba(255, 255, 255, .05) 38%, rgba(255, 255, 255, calc(var(--lg-rim) * .62)) 52%, rgba(255, 255, 255, .1) 68%, rgba(255, 255, 255, .05) 86%, rgba(255, 255, 255, var(--lg-rim)));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+:root[data-style='glass'] .hive-sidebar::after { left: 6px; border-radius: 22px }
+/* The year / the tree at the foot of the sidebar stands in front of the pane, not blurred behind it. */
+:root[data-style='glass'] .hg-foot { z-index: 0 }
+
+/* ── inside the panes ── */
+:root[data-style='glass'] :is(.hive-chat-root, .hive-chat-ground) { background: transparent !important }
+/* The chat is see-through: the old terminal under it must not show. */
+:root[data-style='glass'] [data-xterm] { opacity: 0 }
+:root[data-style='glass'] .hive-composer { border-radius: 22px !important }
+:root[data-style='glass']:not([data-palette='christmas'], [data-palette='new-year'], [data-palette='new-year-blue']) .hive-composer {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .22), inset 0 12px 22px -16px rgba(255, 255, 255, .4), 0 12px 34px -18px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+:root[data-style='glass'] .hive-user-msg { border-radius: 20px !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), inset 0 1px 1px rgba(255, 255, 255, .25), inset 0 10px 18px -14px rgba(255, 255, 255, .4) }
+:root[data-style='glass'] .hive-overview, :root[data-style='glass'] .ov { background: transparent }
+/* Overview is see-through here, so what it lies on is put away (and keeps its scroll). */
+:root[data-style='glass'] [data-screen='overview'] .hive-frame > .hive-card:not(.fixed) { content-visibility: hidden; box-shadow: none }
+/* The panel that waits for the owner keeps its colored edge. */
+:root[data-style='glass'] .ov-panel[data-hot] { border-color: var(--ask-line, color-mix(in srgb, var(--status-waiting) 55%, transparent)) }
+:root[data-style='glass'] .ov-panel[data-hot]::after { display: none }
+
+/* ── controls ── */
+:root[data-style='glass'] button.bg-accent { border-radius: 14px; box-shadow: inset 0 1px 1px rgba(255, 255, 255, .45), inset 0 -8px 14px -10px rgba(255, 255, 255, .4), 0 8px 20px -10px var(--accent) }
+:root[data-style='glass'] .hive-bar button.rounded-full, :root[data-style='glass'] .hive-corner {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, calc(var(--lg-rim) * .22)), inset 0 1px 1px rgba(255, 255, 255, calc(var(--lg-rim) * .5)), 0 6px 16px -10px rgba(0, 0, 0, .5);
+}
+:root[data-style='glass'] :is(button, [role='button']) { transition: transform 320ms var(--lg-spring), box-shadow 160ms ease, background-color 200ms ease, color 200ms ease }
+:root[data-style='glass'] :is(button:not(:disabled), [role='button']:not([aria-disabled='true'])):active { transform: scale(.95) }
+/* Chat / Editor / Logs: the drop behind the chosen one slides to the next. */
+:root[data-style='glass'] .hive-seg { position: relative; border-radius: 16px; background: color-mix(in srgb, var(--bg-hover) 55%, transparent) }
+:root[data-style='glass'] .hive-seg > button { position: relative; z-index: 1; border-radius: 13px }
+:root[data-style='glass'] .hive-seg > [aria-pressed='true'] { anchor-name: --hive-seg; background: transparent; box-shadow: none }
+:root[data-style='glass'] .hive-seg::before {
+  content: ''; position: absolute; position-anchor: --hive-seg; left: anchor(left); right: anchor(right); top: 3px; bottom: 3px; border-radius: 13px;
+  background: color-mix(in srgb, var(--bg-active) 82%, transparent); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .4), 0 4px 12px -6px rgba(0, 0, 0, .5);
+  transition: left 420ms var(--lg-spring), right 420ms var(--lg-spring);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-style='glass'] .hive-seg::before, :root[data-style='glass'] :is(button, [role='button']) { transition: none }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-style='glass'] :is(.hive-card, .hive-sidebar, .ov-panel)::before { background: var(--bg-secondary) !important; backdrop-filter: none !important }
+}

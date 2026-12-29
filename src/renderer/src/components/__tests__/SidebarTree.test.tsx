@@ -15,7 +15,7 @@ const ag = (id: string, name: string, projectId: string, status: 'working' | 'wa
 
 function setup(over: Partial<SidebarTreeProps> = {}) {
   const props: SidebarTreeProps = {
-    version: '9.9.9', width: 264, themeToggle: null,
+    version: '9.9.9', width: 264,
     projects: [proj('p1', 'Hive'), proj('p2', 'Garden'), proj('p3', 'Sphere', 'Work')],
     setProjects: vi.fn(),
     agents: [ag('a1', 'Bob', 'p1', 'working'), ag('a2', 'Daisy', 'p1', 'waiting'), ag('a3', 'Gus', 'p2', 'waiting'), ag('a4', 'Atlas', 'p3', 'done')],

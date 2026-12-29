@@ -17,7 +17,7 @@ export type Palette = (typeof PALETTES)[number]
 // (Inter Tight, rounded surfaces, soft borders). Prime = HUD/CRT visual
 // language (JetBrains Mono everywhere, hex avatars, glow shadows,
 // scanlines). Pink is Accent-only — warm hues fight the Prime vocabulary.
-export const STYLES = ['accent', 'prime'] as const
+export const STYLES = ['accent', 'prime', 'glass'] as const
 export type Style = (typeof STYLES)[number]
 
 export interface StyleMeta {
@@ -39,6 +39,12 @@ export const STYLE_META: Record<Style, StyleMeta> = {
     name: 'Prime',
     tagline: 'HUD / CRT · JetBrains Mono · glow · hex avatars',
     compatiblePalettes: PALETTES,   // all 3 — pink was excluded until v2.25.0
+  },
+  glass: {
+    id: 'glass',
+    name: 'Liquid Glass',
+    tagline: 'Clear panes over soft light · edges that bend it · springy buttons',
+    compatiblePalettes: PALETTES,
   },
 }
 
@@ -174,6 +180,15 @@ export function applyStyle(s: Style, currentPalette: Palette): Palette {
     return next
   }
   return currentPalette
+}
+
+const BEFORE_GLASS_KEY = 'hive:style-before-glass'
+
+/** The title bar's 💧 button: Liquid Glass on, or back to the style it replaced. */
+export function toggledGlass(s: Style): Style {
+  if (s !== 'glass') { localStorage.setItem(BEFORE_GLASS_KEY, s); return 'glass' }
+  const before = localStorage.getItem(BEFORE_GLASS_KEY)
+  return isStyle(before) && before !== 'glass' ? before : 'accent'
 }
 
 function isStyle(v: unknown): v is Style {
