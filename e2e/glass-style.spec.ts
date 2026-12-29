@@ -78,7 +78,12 @@ test('both buttons sit at the top right, on every screen', async () => {
   await page.getByRole('button', { name: 'Close Overview' }).click()
 })
 
-test('one click turns glass on, it is remembered, one click turns it off', async () => {
+test('glass is on by default; one click turns it off, that is remembered, one click turns it on', async () => {
+  await expect(glass()).toHaveAttribute('aria-pressed', 'true')
+  await glass().click()
+  await expect.poll(style).toBe('')
+  await page.reload()
+  await expect(page.getByText('Shop').first()).toBeVisible({ timeout: 30000 })
   await expect(glass()).toHaveAttribute('aria-pressed', 'false')
   await glass().click()
   await expect.poll(style).toBe('glass')

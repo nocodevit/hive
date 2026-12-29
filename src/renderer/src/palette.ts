@@ -154,9 +154,16 @@ function isPalette(v: unknown): v is Palette {
 // v2.9.0 · Style persistence + apply (mirrors palette pair).
 const STYLE_STORAGE_KEY = 'hive:style'
 
+const GLASS_DEFAULT_KEY = 'hive:glass-default'
+
+/** Liquid Glass is the default. An install that ran on Accent gets it once; Prime, or glass turned off later, stays. */
 export function loadStyle(): Style {
   const saved = localStorage.getItem(STYLE_STORAGE_KEY)
-  return isStyle(saved) ? saved : 'accent'
+  if (!localStorage.getItem(GLASS_DEFAULT_KEY)) {
+    localStorage.setItem(GLASS_DEFAULT_KEY, '1')
+    if (saved !== 'prime') { localStorage.setItem(STYLE_STORAGE_KEY, 'glass'); return 'glass' }
+  }
+  return isStyle(saved) ? saved : 'glass'
 }
 
 /**

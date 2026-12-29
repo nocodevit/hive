@@ -37,7 +37,15 @@ describe('Style module', () => {
     for (const id of STYLES) expect([...STYLE_META[id].compatiblePalettes]).toEqual([...PALETTES])
   })
 
-  it('loadStyle defaults to accent when nothing saved', () => {
+  it('loadStyle defaults to Liquid Glass when nothing saved', () => {
+    expect(loadStyle()).toBe('glass')
+  })
+
+  it('an install on Accent gets glass once; turned off, it stays off', () => {
+    localStorage.setItem('hive:style', 'accent')
+    expect(loadStyle()).toBe('glass')
+    expect(loadStyle()).toBe('glass')
+    applyStyle('accent', 'neon-purple')
     expect(loadStyle()).toBe('accent')
   })
 
@@ -48,7 +56,7 @@ describe('Style module', () => {
 
   it('loadStyle ignores unknown / stale values', () => {
     localStorage.setItem('hive:style', 'retro-cyberpunk')
-    expect(loadStyle()).toBe('accent')
+    expect(loadStyle()).toBe('glass')
   })
 
   it('applyStyle sets data-style attribute for non-default styles', () => {

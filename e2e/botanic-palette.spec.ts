@@ -83,6 +83,10 @@ test('Settings › Theme palette › Botanic: comfortable in both light and dark
 
 test('the ground: greenhouse photo in light, a dark garden at night, behind frosted-glass cards and sidebar', async () => {
   await expect(page.getByTestId('botanic-fx')).toBeAttached()
+  // Botanic's own frosted cards; the rest of this file runs under Liquid Glass, the default.
+  const glass = page.getByRole('button', { name: 'Liquid Glass', exact: true })
+  await glass.click()
+  await expect(glass).toHaveAttribute('aria-pressed', 'false')
   const ground = () => page.evaluate(() => {
     const card = getComputedStyle(document.querySelector('.hive-card')!)
     const side = getComputedStyle(document.querySelector('.hive-sidebar')!)
@@ -109,6 +113,7 @@ test('the ground: greenhouse photo in light, a dark garden at night, behind fros
   // Nothing drawn over the app: what's under the pointer is the app's own button.
   const box = (await page.getByRole('button', { name: 'Add Project' }).boundingBox())!
   expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('.hive-sidebar') ? 'app' : 'other', [box.x + 10, box.y + box.height / 2])).toBe('app')
+  await glass.click()
 })
 
 const lights = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getWindowButtonPosition()?.y)
