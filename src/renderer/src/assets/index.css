@@ -356,11 +356,8 @@
     --accent: #9ed6ff;
     --accent-hover: #c4e6ff;
     --accent-subtle: #163149;
-    --accent-muted: #5aa6de;
-    --status-waiting: #ffde7d;
-    --ask-fill: linear-gradient(160deg, #fff9e3, #ffe9a6 45%, #ffd45c);
-    --ask-ink: #06192a;
-    --ask-line: #ffde7d;
+    --accent-muted: #ffd58e;
+    --status-waiting: #ffd58e;
     --status-done: #63778a;
     --status-danger: #ff8478;
     --sidebar-bg: #04080e;
@@ -441,11 +438,8 @@
     --accent: #1c6cb0;
     --accent-hover: #155690;
     --accent-subtle: #dcedfb;
-    --accent-muted: #4a92d0;
-    --status-waiting: #ffc933;
-    --ask-fill: linear-gradient(160deg, #fffaea, #ffe89c 45%, #ffcf45);
-    --ask-line: #ffd35c;
-    --ask-ink: #10273d;
+    --accent-muted: #b57c14;
+    --status-waiting: #946208;
     --status-done: #8799aa;
     --status-danger: #c93a2c;
     --sidebar-bg: #eaf3fa;
@@ -634,7 +628,7 @@ body {
   --crush-butter: #f1f7fc;
   --crush-sriracha: #ff8478;
   --crush-julep: #86dfc0;
-  --crush-zest: #ffde7d;
+  --crush-zest: #ffe2a4;
   --crush-malibu: #9ed6ff;
   --crush-dolly: #d7b8ff;
   --crush-bok: #8fdfe0;
@@ -643,7 +637,7 @@ body {
   --crush-blush: #ffc6cf;
   --crush-guac: #86dfc0;
   --crush-salmon: #ff9a90;
-  --crush-cumin: #d6c384;
+  --crush-cumin: #e6c694;
 }
 
 /* 🌿 Botanic: chat hues softened — no neon on the dark ground. */
@@ -1191,7 +1185,7 @@ pre .hive-code-copy:hover {
 ::highlight(hive-find-current) { background-color: #f59e0b; color: #1a1128; }
 
 /* Gold that is dark enough to read on white turns brown: there the words are ink, and only dots, rims and cells are gold. */
-:is([data-palette='new-year'], [data-palette='new-year-blue'])[data-theme='light'] .text-status-waiting { color: var(--text-primary) }
+[data-palette='new-year'][data-theme='light'] .text-status-waiting { color: var(--text-primary) }
 
 /* ── Overview: the decision desk ─────────────────────────────────────── */
 .ov { container-type: inline-size }

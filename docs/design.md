@@ -164,9 +164,10 @@ Source of truth: `ui-preview-unified.html` (scheme B, approved 2026-10-09).
 - Status colors only on small dots.
 
 - `--status-working` is green in every skin; a skin never recolors it (gold or pink there reads as another state).
-- 🎆 New Year (Rose Gold, Ice Gold): surfaces and buttons are the skin's color (pink, blue) or gold, never a color mixed from the two (it turns orange or olive).
+- 🎆 New Year Rose Gold: surfaces and buttons are pink or gold, never a color mixed from the two (it turns orange).
   A gradient between them is fine on small details and passes through near-white.
   Gold stays bright (champagne): never darkened or faded, that reads as brown.
+- 🎆 New Year Ice Gold is the exception, by the owner's choice (2026-12-29): blue and warm gold light meet in the background, as shipped in 2.50.1. Keep it.
 
 ## Border Radius
 
