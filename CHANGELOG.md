@@ -7,6 +7,15 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.51.1] — 2026-12-29
+
+##### Liquid Glass
+
+- **On by default.** After this update it turns on by itself, once. If you use the Prime style, nothing changes.
+- **Prefer the old look?** Click 💧 at the top right. It stays off.
+
+---
+
 ## [2.51.0] — 2026-12-29
 
 ##### Liquid Glass
