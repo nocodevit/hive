@@ -440,6 +440,10 @@
     --accent-subtle: #dcedfb;
     --accent-muted: #b57c14;
     --status-waiting: #946208;
+    /* Overview's cells came after this look shipped: they take the warm gold, not the brown of small text. */
+    --ask-fill: linear-gradient(160deg, #fff7e6, #ffe6b8 45%, #ffd58e);
+    --ask-line: #ffd58e;
+    --ask-ink: #10273d;
     --status-done: #8799aa;
     --status-danger: #c93a2c;
     --sidebar-bg: #eaf3fa;
