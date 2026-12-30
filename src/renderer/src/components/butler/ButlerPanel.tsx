@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { YearEntry } from '../year-review/YearEntry'
 import HiveChat from '../hive-chat'
 import { MotionConfig, motion } from 'motion/react'
 import { CountBadge, SMOOTH, UndoToasts } from '../../lib/motion'
@@ -33,6 +34,7 @@ interface Props {
   setupMarks: Record<string, SetupMark>
   setupCardHidden: boolean
   onContinueSetup: (stepId: string) => void
+  onOpenYear: () => void
   onHideSetup: () => void
   /** Switch to a tab from outside (a notification click); n changes per request. */
   tabRequest?: { tab: Tab; n: number } | null
@@ -184,6 +186,7 @@ export function ButlerPanel(p: Props) {
             ))}
           </div>
         )}
+        {p.visible && <YearEntry onOpen={p.onOpenYear} />}
         {waiting.length > 0 && (
           <div className="mx-3 mt-1 mb-1 flex flex-col gap-1">
             {waiting.slice(0, 2).map(r => (

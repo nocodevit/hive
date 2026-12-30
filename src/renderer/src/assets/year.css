@@ -1,0 +1,162 @@
+/* 🏆 The year in review (components/year-review). Only the palette's own tokens, and one color for every number that counts: the accent. */
+.yr { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; background: var(--sidebar-bg); color: var(--text-primary); outline: none; font-size: 14px; line-height: 1.45 }
+.yr-wall { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none }
+:root:not([data-style='glass']) .yr-wall { display: none }
+.yr-bar { display: flex; align-items: center; gap: 10px; flex: none; padding: 8px 14px 10px 92px; -webkit-app-region: drag }
+.yr-bar button { -webkit-app-region: no-drag }
+.yr-bar h1 { font-size: 16px; font-weight: 650 }
+.yr small, .yr-hint { font-size: 12.5px; color: var(--text-muted) }
+.yr-btn { height: 34px; padding: 0 16px; border-radius: 17px; font-weight: 600; font-size: 13px; white-space: nowrap; cursor: pointer; color: var(--text-primary); background: color-mix(in srgb, var(--bg-hover) 72%, transparent) }
+.yr-btn:hover { background: var(--bg-active) }
+.yr-btn.go { background: var(--accent); color: var(--text-on-purple) }
+.yr-btn.go:hover { background: var(--accent-hover) }
+.yr-btn.round { width: 34px; padding: 0 }
+.yr-btn.sm { height: 30px; padding: 0 13px }
+.yr-btn:disabled { opacity: .5; cursor: default }
+.yr :is(button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.yr-scroll { flex: 1; min-height: 0; overflow: auto; padding: 2px 14px 24px }
+.yr-pane { min-width: 0; padding: 20px 22px; border-radius: 18px; background: var(--bg-secondary); border: 1px solid var(--border-subtle) }
+.yr h2 { display: flex; align-items: baseline; gap: 8px; margin-bottom: 14px; font-size: 14px; font-weight: 620 }
+.yr h2 small { font-weight: 400 }
+.yr-num { font-weight: 660; letter-spacing: -.035em; font-variant-numeric: tabular-nums; line-height: 1 }
+
+/* charts */
+:is(.yr, .yr-poster) svg text { fill: var(--text-muted); font: 11px 'JetBrains Mono', ui-monospace, monospace }
+:is(.yr, .yr-poster) svg .yr-s { font-size: 10px }
+:is(.yr, .yr-poster) svg .yr-strong { fill: var(--text-primary) }
+:is(.yr, .yr-poster) svg .yr-name { fill: var(--text-secondary); font: 12px 'Inter Tight', -apple-system, sans-serif }
+.yr-none { stroke: var(--text-muted); stroke-dasharray: 2 2 }
+:is(.yr, .yr-poster) .l0 { fill: none; stroke: color-mix(in srgb, var(--text-muted) 34%, transparent) }
+:is(.yr, .yr-poster) .l1 { fill: color-mix(in srgb, var(--accent) 26%, transparent) }
+:is(.yr, .yr-poster) .l2 { fill: color-mix(in srgb, var(--accent) 48%, transparent) }
+:is(.yr, .yr-poster) .l3 { fill: color-mix(in srgb, var(--accent) 74%, transparent) }
+:is(.yr, .yr-poster) .l4 { fill: var(--accent) }
+.yr-hx { transition: opacity .2s }
+.yr-hx:hover { opacity: .6 }
+
+/* lists */
+.yr-row { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) repeat(2, 66px); gap: 12px; align-items: center; height: 38px }
+.yr-git .yr-row { grid-template-columns: 18px minmax(0, 1fr) repeat(3, 64px) }
+.yr-row b { font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.yr-row > span { color: var(--text-secondary); font: 12.5px 'JetBrains Mono', ui-monospace, monospace; text-align: right; white-space: nowrap }
+.yr-row > .k { color: var(--text-muted); text-align: left }
+.yr-row > i { position: absolute; left: 30px; bottom: 1px; height: 3px; border-radius: 2px; background: var(--accent) }
+.yr-row.head { height: 20px }
+.yr-row.head span { color: var(--text-muted); font: 12px 'Inter Tight', -apple-system, sans-serif }
+.yr-row.agent { grid-template-columns: 18px minmax(0, 1fr) 66px; height: 54px }
+.yr-row.agent small { display: block; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.yr-words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; line-height: 1.2 }
+.yr-words span { font-weight: 600; letter-spacing: -.01em; white-space: nowrap }
+.yr-words sup { margin-left: 4px; font: 11px 'JetBrains Mono', ui-monospace, monospace; color: var(--text-muted) }
+.yr-lock { display: inline-block; margin-left: 5px; fill: none; stroke: var(--text-muted); stroke-width: 1.4 }
+.yr-badges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 10px; text-align: center; font-size: 12.5px; color: var(--text-muted) }
+.yr-badges b { display: block; margin-top: 8px; font-size: 13.5px; font-weight: 620; color: var(--text-primary) }
+.yr-badges .yr-mark { width: 58px; margin: 0 auto }
+.yr-mark .o { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: 1.6 }
+.yr-mark .g { fill: none; stroke: var(--text-primary); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round }
+.yr-facts { display: grid; gap: 12px }
+.yr-facts b { display: block; font-size: 18px; font-weight: 640; letter-spacing: -.02em }
+
+/* the letter */
+.yr-story p { font-size: 15.5px; line-height: 1.75; text-wrap: pretty }
+.yr-story p + p { margin-top: 10px }
+.yr-story h3 { margin: 18px 0 8px; font-weight: 650; color: var(--accent) }
+.yr-story ol { display: grid; gap: 8px; counter-reset: n }
+.yr-story li { display: grid; grid-template-columns: 22px 1fr; line-height: 1.6; counter-increment: n }
+.yr-story li::before { content: counter(n); color: var(--accent); font: 600 13px/1.75 'JetBrains Mono', ui-monospace, monospace }
+.yr-ok { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; font-size: 12.5px; color: var(--text-muted) }
+.yr-ok > span:first-child { flex: 1 }
+.yr-empty { display: grid; justify-items: center; align-content: center; gap: 14px; min-height: 200px; text-align: center; color: var(--text-secondary) }
+
+/* overview */
+.yr-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; max-width: 1500px; margin: auto }
+.yr-grid > .hero { grid-column: span 12; display: grid; grid-template-columns: auto repeat(4, 1fr); align-items: end; gap: 28px; padding: 22px 28px }
+.hero .yr-num { display: block; font-size: 42px }
+.hero .yr-num.yr-year { font-size: 72px; color: var(--accent) }
+.hero .yr-year { margin-right: 24px }
+.hero small { display: block; margin-top: 8px; color: var(--text-secondary) }
+.yr-heat { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 28px; align-items: center }
+.yr-grid > .s12 { grid-column: span 12 } .yr-grid > .s7 { grid-column: span 7 } .yr-grid > .s5 { grid-column: span 5 } .yr-grid > .s4 { grid-column: span 4 } .yr-grid > .s3 { grid-column: span 3 }
+
+/* page by page */
+.yr-slides { flex: 1; min-height: 0; position: relative; overflow: hidden }
+.yr-slide { position: absolute; inset: 0 0 56px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: center; max-width: 1280px; margin: auto; padding: 0 28px; opacity: 0; transform: translateX(40px); pointer-events: none; transition: opacity .3s, transform .5s cubic-bezier(.2, .8, .2, 1) }
+.yr-slide.on { opacity: 1; transform: none; pointer-events: auto }
+.yr-slide.was { transform: translateX(-40px) }
+.yr-slide .big { font-size: clamp(84px, 11vw, 168px); color: var(--accent); margin-left: -.04em; white-space: nowrap }
+.yr-slide .big.w { font-size: clamp(48px, 6vw, 92px); line-height: 1.05; white-space: normal; overflow-wrap: anywhere }
+.yr-slide > div > h3 { margin-top: 22px; font-size: 25px; font-weight: 620; letter-spacing: -.02em; text-wrap: balance }
+.yr-slide > div > p { margin-top: 8px; max-width: 44ch; font-size: 15px; color: var(--text-secondary) }
+.yr-slide > .yr-pane { max-height: calc(100% - 16px); overflow: auto }
+.yr-pages { position: absolute; bottom: 12px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 10px }
+.yr-pages .dot { width: 26px; height: 20px; padding: 8px 0; cursor: pointer; background: content-box var(--bg-active) }
+.yr-pages .dot.on { background-color: var(--accent) }
+
+/* save image */
+.yr-veil { position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; background: color-mix(in srgb, var(--sidebar-bg) 80%, transparent) }
+.yr-share { display: grid; grid-template-columns: 660px 240px; gap: 24px; height: min(680px, calc(100vh - 32px)); padding: 20px; border-radius: 26px; background: var(--bg-secondary); border: 1px solid var(--border-default); box-shadow: 0 30px 80px -30px #000a }
+.yr-share .stage { display: grid; place-items: center; overflow: hidden; border-radius: 18px; background: var(--bg-hover) }
+.yr-share .fit { overflow: hidden; border-radius: 6px; box-shadow: 0 20px 50px -20px #000a }
+.yr-share .side { display: flex; flex-direction: column; min-height: 0 }
+.yr-share .sizes { display: grid; gap: 6px; margin-bottom: 16px }
+.yr-share .sizes button { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; height: 46px; padding: 0 12px 0 8px; border-radius: 14px; text-align: left; font-weight: 600; color: var(--text-secondary); cursor: pointer }
+.yr-share .sizes button:hover { background: var(--bg-hover) }
+.yr-share .sizes button[aria-pressed='true'] { background: var(--accent-subtle); color: var(--text-primary) }
+.yr-share .sizes i { justify-self: center; border: 1.6px solid currentColor; border-radius: 3px }
+.yr-toggle { display: flex; align-items: center; justify-content: space-between; height: 40px; cursor: pointer }
+.yr-toggle i { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--bg-active); transition: background .2s }
+.yr-toggle i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .25s cubic-bezier(.2, .8, .2, 1) }
+.yr-toggle[aria-checked='true'] i { background: var(--accent) }
+.yr-toggle[aria-checked='true'] i::after { transform: translateX(16px) }
+
+/* posters: real pixels (YearShare.tsx) */
+.yr-poster { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--sidebar-bg); color: var(--text-primary); font-family: 'Inter Tight', -apple-system, BlinkMacSystemFont, sans-serif; line-height: 1.35 }
+.yr-poster > * { position: relative }
+.yr-poster > .silk { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5 }
+.yr-poster .top { display: flex; justify-content: space-between; align-items: center }
+.yr-poster .top b { font-weight: 650; letter-spacing: -.02em }
+.yr-poster :is(.top span, .cap, .lab, .foot, .bdg small) { color: var(--text-secondary) }
+.yr-poster .yr-num, .yr-poster .cap { display: block; white-space: nowrap }
+.yr-poster .key .yr-num { color: var(--accent) }
+.yr-poster.yr-poster .key .cap { margin-top: 24px }
+.yr-poster .lab { font-weight: 600 }
+.yr-poster .foot { display: flex; align-items: center; gap: .5em; margin-top: auto }
+.yr-poster .bx { display: grid }
+.yr-poster .bdg { display: flex; align-items: center; gap: .7em; min-width: 0 }
+.yr-poster .bdg .yr-mark { flex: none; width: 62px }
+.yr-poster .bdg b { display: block; font-weight: 620; white-space: nowrap }
+.yr-poster .bdg small { display: block; font-size: .84em; white-space: nowrap }
+.yr-poster svg { overflow: visible }
+.yr-poster.yr-poster svg text { font-size: 15px; fill: var(--text-secondary) }
+.yr-poster.yr-poster .l0 { stroke: color-mix(in srgb, var(--text-muted) 46%, transparent) }
+.yr-poster .ex { display: grid; gap: 60px }
+.yr-poster .ex .lab { margin-bottom: 14px; font-size: .86em }
+.yr-poster .yr-words { gap: 2px 26px }
+.yr-poster .yr-words sup { margin-left: 6px; font-size: 17px; color: var(--text-secondary) }
+.yr-poster .pj { display: grid; gap: 14px }
+.yr-poster .pj b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.yr-poster .pj i { display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: var(--accent) }
+.yr-poster .rest { display: grid; grid-template-columns: repeat(3, 1fr) }
+.yr-poster.x { width: 1600px; height: 900px; padding: 52px 72px 44px; gap: 30px; font-size: 27px }
+.yr-poster.x .top b { font-size: 44px }
+.yr-poster.x .stats { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; align-items: end }
+.yr-poster.x .yr-num { font-size: 80px } .yr-poster.x .key .yr-num { font-size: 124px } .yr-poster.x .cap { margin-top: 12px }
+.yr-poster.x .bx { grid-template-columns: repeat(4, auto); justify-content: space-between }
+.yr-poster.x .ex .lab { margin-bottom: 8px } .yr-poster.x .yr-words { line-height: 1.12 }
+.yr-poster.x .pj { gap: 7px; font-size: 23px } .yr-poster.x .pj i { height: 4px; margin-top: 3px }
+.yr-poster.ig { width: 1080px; height: 1350px; padding: 60px 64px 52px; gap: 25px; font-size: 27px }
+.yr-poster.ig .top b { font-size: 46px } .yr-poster.ig .key .yr-num { margin-left: -6px; font-size: 140px }
+.yr-poster.ig .rest .yr-num { font-size: 70px } .yr-poster.ig .cap { margin-top: 10px }
+.yr-poster.ig .bx { grid-template-columns: 1fr 1fr; gap: 14px 30px } .yr-poster.ig .heatx { display: grid; gap: 14px }
+.yr-poster.a4 { width: 1240px; height: 1754px; padding: 76px 84px 60px; gap: 38px; font-size: 26px }
+.yr-poster.a4 .top b { font-size: 40px } .yr-poster.a4 .yr-num { font-size: 72px } .yr-poster.a4 .key .yr-num { margin-left: -6px; font-size: 170px }
+.yr-poster.a4 .cap { margin-top: 10px } .yr-poster.a4 .lab { margin-bottom: 18px }
+.yr-poster.a4 .two { display: grid; grid-template-columns: 1.35fr 1fr; gap: 48px } .yr-poster.a4.a4 .two text { font-size: 13px }
+.yr-poster.a4 .bx { grid-template-columns: repeat(3, 1fr); gap: 30px 20px }
+
+@media (max-width: 1080px) {
+  .yr-grid > * { grid-column: span 12 !important }
+  .yr-slide { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 24px }
+  .yr-share { grid-template-columns: minmax(0, 1fr) 220px; width: calc(100vw - 32px) }
+}
+@media (prefers-reduced-motion: reduce) { .yr-slide, .yr-toggle i, .yr-toggle i::after { transition: none } }

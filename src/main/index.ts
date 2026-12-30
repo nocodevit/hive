@@ -224,6 +224,9 @@ import type { IncomingMessage, ServerResponse } from 'http'
 import { parsePsForReap, orphanedHiveClaudePids } from './orphanReaper'
 import { buildMemSample, MEM_LOG_FILENAME, MEM_LOG_INTERVAL_MS } from './memLog'
 import { registerStorageIpc } from './storage'
+import { registerYearReviewIpc } from './yearReviewIpc'
+import type { HiveData } from './yearReview'
+import { createClaudeRunner } from './butlerClaude'
 import { parsePsRows, hasClaudeDescendant } from './ptyProcessTree'
 import { killProcessSubtree } from './killProcessSubtree'
 import { authUrlToOpen } from './authUrl'
@@ -759,6 +762,13 @@ ipcMain.handle('remote:openTailscale', async (_e, what: unknown) => {
   await new Promise<void>(r => execFile('open', ['-a', 'Tailscale'], () => r()))
 })
 pendingIds = new Set(approvals.pending().map(a => a.id))
+registerYearReviewIpc({
+  ipcMain, dataDir: DATA_DIR, claudeDir: process.env.CLAUDE_CONFIG_DIR || join(app.getPath('home'), '.claude'),
+  data: () => { const d = loadData() as Partial<HiveData>; return { projects: d.projects ?? [], agents: d.agents ?? [] } },
+  // No allow-list: the letter needs no tool, so every tool is refused.
+  runClaude: createClaudeRunner({ bin: claudeBin, cwd: () => butlerDir(DATA_DIR) }),
+  broadcast: (ch, v) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send(ch, v) }
+})
 registerTodosIpc({ ipcMain, store: () => todos, approvals, changed: todosChanged })
 // Jira cards carry an "open in Jira" link. The address comes from the connection or from Jira itself;
 // learned once (its own self URL) when neither is known yet.

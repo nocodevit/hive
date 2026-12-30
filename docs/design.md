@@ -346,3 +346,13 @@ Patterns in use: list rows (`row`: fade+scale in, siblings slide), menus (`popov
 5. **4px grid.** All spacing is a multiple of 4.
 6. **Dark first.** Design in dark theme, adapt to light.
 7. **Dense but readable.** Maximize information density without sacrificing scan-ability.
+
+## Year in review (Dec 20 – Jan 2)
+
+- Way in: `YearEntry` in the Butler chat tab, in the layout above the chat, never over it. One line once it has been seen. `reviewYear()` in `src/shared/year-review.ts` holds the dates.
+- First visit: page by page, ending on the overview. After that the overview opens at once.
+- One color for what counts: the accent. Gold stays for "waiting for you".
+- No commits (no R&D folder): no commit block, no 0, and the word does not appear.
+- Swear words carry a lock and stay on this Mac: not in the shared image, not in the text sent to Butler.
+- Posters (`YearShare.tsx`) are drawn at their real pixel size and saved from a page of their own, so their styles must work outside `.yr`.
+- Counting runs in `yearReviewWorker.ts`, line by line. Keep it under 300 MB.

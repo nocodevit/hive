@@ -11,17 +11,17 @@ import { reducedMotion } from './holiday-rest'
 
 const rgbOf = (token: string) => {
   const i = document.createElement('i')
-  i.style.color = `var(${token})`
+  i.style.color = `var(${token}, var(--accent-muted))`
   document.documentElement.append(i)
   const rgb = getComputedStyle(i).color.match(/[\d.]+/g)?.slice(0, 3).join(',') ?? '0,0,0'
   i.remove()
   return rgb
 }
 
-function paint(c: HTMLCanvasElement) {
+/** Also the ground of the year in review and its posters (year-review/), at their own size. */
+export function paint(c: HTMLCanvasElement, W = window.innerWidth, H = window.innerHeight, k = Math.min(2, window.devicePixelRatio || 1)) {
   const g = c.getContext('2d')
   if (!g) return
-  const k = Math.min(2, window.devicePixelRatio || 1), W = window.innerWidth, H = window.innerHeight
   c.width = W * k; c.height = H * k
   g.scale(k, k)
   g.fillStyle = `rgb(${rgbOf('--sidebar-bg')})`

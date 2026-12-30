@@ -8,8 +8,8 @@ const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8')
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
-    // sessionInfoWorker.js runs next to index.js on a worker thread (sessionInfo.ts).
-    build: { rollupOptions: { input: { index: resolve(__dirname, 'src/main/index.ts'), sessionInfoWorker: resolve(__dirname, 'src/main/sessionInfoWorker.ts') } } }
+    // The workers run next to index.js on their own threads (sessionInfo.ts, yearReviewIpc.ts).
+    build: { rollupOptions: { input: { index: resolve(__dirname, 'src/main/index.ts'), sessionInfoWorker: resolve(__dirname, 'src/main/sessionInfoWorker.ts'), yearReviewWorker: resolve(__dirname, 'src/main/yearReviewWorker.ts') } } }
   },
   preload: {
     plugins: [externalizeDepsPlugin()]

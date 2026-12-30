@@ -50,6 +50,8 @@ import { HalloweenFX } from './components/HalloweenFX'
 import { ChristmasFX, FairyLights } from './components/ChristmasFX'
 import { NewYearFX, NewYearBadge, GoldLights } from './components/NewYearFX'
 import { BotanicFX } from './components/BotanicFX'
+import { YearPage } from './components/year-review/YearPage'
+import { reviewYear } from '../../shared/year-review'
 import { GlassFX } from './components/GlassFX'
 import { availablePalettes, seasonTakeover, isLimited, isNewYear, SEASONS, botanicTakeover, type Palette, PALETTE_META, loadPalette, applyPalette, STYLES, type Style, STYLE_META, loadStyle, applyStyle, toggledGlass } from './palette'
 import { OverviewPage } from './components/OverviewPage'
@@ -331,6 +333,7 @@ export default function App() {
   // Overview dashboard (KPI cards, working-now, idle sessions, sleeping
   // agents). Persisted so a user who lives in Overview doesn't get bounced
   // back to Projects on every app restart.
+  const [yearOpen, setYearOpen] = useState<number | null>(null)
   const [mainScreen, setMainScreen] = useState<'projects' | 'overview'>(() => {
     const saved = localStorage.getItem('hive:mainScreen')
     return saved === 'overview' ? 'overview' : 'projects'
@@ -2906,8 +2909,11 @@ export default function App() {
         setupMarks={butlerSetup.marks}
         setupCardHidden={butlerSetup.cardHidden}
         onContinueSetup={(id) => setWizardAt(Math.max(0, SETUP_STEPS.findIndex(s => s.id === id)))}
+        onOpenYear={() => setYearOpen(reviewYear())}
         onHideSetup={() => { void window.api.butler.hideSetupCard(true).then(setButlerSetup) }}
       />
+
+      {yearOpen !== null && <YearPage year={yearOpen} onClose={() => setYearOpen(null)} />}
 
       {wizardAt !== null && (
         <ButlerWizard

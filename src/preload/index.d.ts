@@ -141,6 +141,15 @@ declare global {
         sendBack: (id: string, note: string) => Promise<{ ok: boolean; error?: string }>
         onChange: (cb: () => void) => () => void
       }
+      year: {
+        state: (year: number) => Promise<import('../shared/year-review').YearState>
+        seen: (year: number) => Promise<import('../shared/year-review').YearState>
+        count: (year: number) => Promise<{ ok: true; value: import('../shared/year-review').YearState } | { ok: false; error: string }>
+        write: (year: number) => Promise<{ ok: true; value: import('../shared/year-review').YearState } | { ok: false; error: string }>
+        image: (o: import('../shared/year-review').YearImage) => Promise<{ ok: true; value: string } | { ok: false; error: string }>
+        reveal: (path: string) => Promise<void>
+        onProgress: (cb: (p: import('../shared/year-review').YearProgress) => void) => () => void
+      }
       overview: {
         agents: () => Promise<import('../main/remoteView/server').ViewAgent[]>
         answer: (agentId: string, requestId: string, answers: (string | string[])[]) => Promise<{ ok: boolean; error?: string }>
