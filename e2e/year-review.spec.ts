@@ -185,5 +185,19 @@ test('without a git folder nothing speaks of commits', async () => {
   await expect(sheet().getByRole('region', { name: 'Every day' })).toBeVisible()
   await expect(sheet()).not.toContainText(/commit/i)
   await shot('9-no-commits')
-  expect(existsSync(join(root, 'downloads', `Hive-${YEAR}-X.png`))).toBe(true)
+  await sheet().getByRole('button', { name: 'Save image' }).click()
+  const box = page.getByRole('dialog', { name: 'Save image' }), poster = page.getByTestId('year-poster')
+  for (const size of ['X / Twitter', 'Instagram', 'A4']) {
+    await box.getByRole('button', { name: size }).click()
+    await expect(poster).toContainText('of chats')
+    await expect(poster).not.toContainText(/commit/i)
+    expect(await poster.evaluate(p => {
+      const kids = [...p.children].filter(c => !c.classList.contains('silk')).map(c => c.getBoundingClientRect()), b = p.getBoundingClientRect()
+      return { over: p.scrollHeight - p.clientHeight, overlap: kids.some((r, i) => i > 0 && r.top < kids[i - 1].bottom - 1), out: [...p.querySelectorAll('span,b,small')].filter(e => e.getBoundingClientRect().right > b.right).map(e => e.textContent) }
+    })).toEqual({ over: 0, overlap: false, out: [] })
+    await shot(`9-${size.split(' ')[0]}`)
+  }
+  await box.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(box.getByRole('status')).toContainText('Saved to Downloads', { timeout: 20000 })
+  expect(existsSync(join(root, 'downloads', `Hive-${YEAR}-A4-2.png`))).toBe(true)
 })

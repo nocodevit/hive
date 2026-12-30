@@ -7,6 +7,18 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.52.0] — 2026-12-30
+
+##### Your 2026 in Hive
+
+- **Open it at the top of the Butler chat.** It is there until January 2, then it is gone.
+- **Your year, page by page, then all at once:** every day, your most active projects, the agents you talked to most, when you work, what you say most, and your achievements.
+- **Write my year:** Butler writes you a letter from these numbers, with three ideas for 2027. It gets the numbers, names and words, never your chats.
+- **Save image** for X, Instagram or A4. Project names and words are left out unless you turn them on. Swear words never leave this Mac.
+- **No R&D folder?** It counts your messages instead.
+
+---
+
 ## [2.51.1] — 2026-12-29
 
 ##### Liquid Glass
