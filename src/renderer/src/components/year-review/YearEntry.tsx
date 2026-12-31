@@ -1,4 +1,4 @@
-import { hexagon } from './parts'
+import { hexagon } from '../../../../shared/hexagon'
 import { useOpenYear, useYearState } from './useYear'
 
 /** 🏆 The way into the year in review: pinned above the Butler chat until Jan 2. */
@@ -16,7 +16,7 @@ export function YearEntry({ onOpen }: { onOpen: () => void }) {
     <section aria-label={`Your ${year} in Hive`} className={`mx-3 mt-1 mb-1 rounded-xl bg-accent-subtle flex flex-col gap-2 ${small ? 'px-3 py-1.5' : 'px-3 py-2.5'}`}>
       <div className="flex items-center gap-3">
         <svg viewBox="0 0 58 66" width={small ? 16 : 34} className="flex-shrink-0 text-accent" aria-hidden>
-          <path d={hexagon(29, 33, 29)} fill="currentColor" />
+          <path d={hexagon(29, 33, 30, { soft: 0.31 })} fill="currentColor" />
           {!small && <text x="29" y="40" textAnchor="middle" fontSize="19" fontWeight="700" fill="var(--text-on-purple)">{String(year).slice(2)}</text>}
         </svg>
         <div className="flex-1 min-w-0">

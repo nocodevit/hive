@@ -347,6 +347,11 @@ Patterns in use: list rows (`row`: fade+scale in, siblings slide), menus (`popov
 6. **Dark first.** Design in dark theme, adapt to light.
 7. **Dense but readable.** Maximize information density without sacrificing scan-ability.
 
+## Hexagons
+
+- Always soft, rounded corners, never sharp points, at any size: cells, badges, icons, saved images.
+- Draw them with `hexagon()` in `src/shared/hexagon.ts`, or mask with `src/main/remoteView/web/hex.svg`. Do not write another one.
+
 ## Year in review (Dec 20 – Jan 2)
 
 - Way in: `YearEntry` in the Butler chat tab, in the layout above the chat, never over it. One line once it has been seen. `reviewYear()` in `src/shared/year-review.ts` holds the dates.

@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react'
+import { hexagon } from '../../../../shared/hexagon'
 import { NoteTag } from '../../noteTag'
 import { MONTHS, badgesOf, dayLabel, dayValue, num, unitOf, type Badge, type BadgeIcon, type YearReview } from '../../../../shared/year-review'
 
 /** Every chart and list of the year in review, shared by the overview, the slides and the posters. */
 
-export const hexagon = (x: number, y: number, r: number) =>
-  [0, 1, 2, 3, 4, 5].map(i => { const a = (Math.PI / 3) * i - Math.PI / 2; return `${i ? 'L' : 'M'}${(x + r * Math.cos(a)).toFixed(1)} ${(y + r * Math.sin(a)).toFixed(1)}` }).join('') + 'Z'
 const pad = (n: number) => String(n).padStart(2, '0')
 export const one = (n: number, unit: string) => (n === 1 ? unit.replace(/s$/, '') : unit)
 export const since = (r: YearReview) => { const m = r.months.findIndex(x => x.messages !== null); return m > 0 ? `since ${MONTHS[m]}` : '' }
@@ -31,7 +30,7 @@ export function Heat({ r, from = 0, to = 11 }: { r: YearReview; from?: number; t
     const iso = `${r.year}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, v = by.get(iso) ?? 0
     const x = 10 + Math.floor(n / 7) * 19 + ((n % 7) % 2) * 9.5, y = 28 + (n % 7) * 16.6
     if (d.getMonth() !== month) { month = d.getMonth(); cells.push(<text key={`m${month}`} x={x - 6} y="10">{MONTHS[month]}</text>) }
-    cells.push(<path key={iso} className={`yr-hx l${v ? 1 + cut.filter(c => v > c).length : 0}`} d={hexagon(x, y, 9.6)}><title>{`${dayLabel(iso)}: ${num(v)} ${one(v, unitOf(r))}`}</title></path>)
+    cells.push(<path key={iso} className={`yr-hx l${v ? 1 + cut.filter(c => v > c).length : 0}`} d={hexagon(x, y, 9.7, { soft: 0.31 })}><title>{`${dayLabel(iso)}: ${num(v)} ${one(v, unitOf(r))}`}</title></path>)
   }
   return <svg viewBox={`0 0 ${Math.ceil(n / 7) * 19 + 16} 138`} width="100%" role="img" aria-label={`Every day of ${r.year}`}>{cells}</svg>
 }
@@ -114,9 +113,9 @@ export function Words({ r, scale = 1, shared, max = 99 }: { r: YearReview; scale
 
 const ICON: Record<BadgeIcon, string> = {
   star: 'M29 22v22M18 33h22M21 25l16 16M37 25 21 41', moon: 'M36 38a12 12 0 1 1-9-16 10 10 0 0 0 9 16Z', flame: 'M20 41l6-7 5 4 8-14M33 24h6v6', bolt: 'M31 20 21 35h8l-2 11 10-15h-8Z',
-  hive: 'M29 21l6 3.5v7L29 35l-6-3.5v-7ZM22 35l5 3v6M36 35l-5 3v6', box: 'M19 27l10-5 10 5v12l-10 5-10-5ZM19 27l10 5 10-5M29 32v12', chat: 'M19 24h20v14H28l-5 5v-5h-4Z', heat: 'M29 21v14M29 41v1.5', home: 'M19 32l10-9 10 9M22 30v13h14V30'
+  hive: hexagon(29, 28, 7.2, { soft: 0.31 }) + 'M22 35l5 3v6M36 35l-5 3v6', box: 'M19 27l10-5 10 5v12l-10 5-10-5ZM19 27l10 5 10-5M29 32v12', chat: 'M19 24h20v14H28l-5 5v-5h-4Z', heat: 'M29 21v14M29 41v1.5', home: 'M19 32l10-9 10 9M22 30v13h14V30'
 }
-export const BadgeMark = ({ icon }: { icon: BadgeIcon }) => <svg viewBox="0 0 58 66" className="yr-mark" aria-hidden><path className="o" d={hexagon(29, 33, 28)} strokeLinejoin="round" /><path className="g" d={ICON[icon]} /></svg>
+export const BadgeMark = ({ icon }: { icon: BadgeIcon }) => <svg viewBox="0 0 58 66" className="yr-mark" aria-hidden><path className="o" d={hexagon(29, 33, 28.5, { soft: 0.31 })} strokeLinejoin="round" /><path className="g" d={ICON[icon]} /></svg>
 export const Badges = ({ r }: { r: YearReview }) => (
   <div className="yr-badges">{badgesOf(r).map((b: Badge) => <div key={b.title}><BadgeMark icon={b.icon} /><b>{b.title}{b.locked && <Lock />}</b>{b.note}</div>)}</div>
 )
