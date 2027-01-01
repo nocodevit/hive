@@ -233,7 +233,7 @@ Source of truth: `ui-preview-unified.html` (scheme B, approved 2026-10-09).
 | Status | Color | Dot | Label |
 |--------|-------|-----|-------|
 | Working | `--status-working` | Solid green | `WORKING` |
-| Waiting | `--status-waiting` | Solid amber | `WAITING` |
+| Waiting | `--status-waiting` | Theme color, never yellow in a default theme | `WAITING` |
 | Idle/Done | `--status-done` | Solid slate | `IDLE` |
 
 Dot placement: bottom-right corner of avatar/icon, with 2px border matching parent background.
@@ -341,7 +341,7 @@ Patterns in use: list rows (`row`: fade+scale in, siblings slide), menus (`popov
 
 1. **Glass only on top-level containers.** No glass-on-glass nesting.
 2. **Monospace for data.** Stats, counters, timestamps use JetBrains Mono.
-3. **Color means something.** Purple = interactive, green = success/active, amber = warning/waiting, slate = done/muted.
+3. **Color means something.** Purple = interactive, green = success/active, the theme's waiting color = waiting, slate = done/muted.
 4. **Labels are uppercase.** Section headers, tags, role badges — always uppercase + tracking.
 5. **4px grid.** All spacing is a multiple of 4.
 6. **Dark first.** Design in dark theme, adapt to light.
@@ -352,11 +352,19 @@ Patterns in use: list rows (`row`: fade+scale in, siblings slide), menus (`popov
 - Always soft, rounded corners, never sharp points, at any size: cells, badges, icons, saved images.
 - Draw them with `hexagon()` in `src/shared/hexagon.ts`, or mask with `src/main/remoteView/web/hex.svg`. Do not write another one.
 
+## Remote View (`src/main/remoteView/web`)
+
+- Liquid Glass, violet into blue, dark and light (follows the device). Solids are violet or blue; they meet only in a gradient.
+- No yellow or amber, ever: the owner never approved it.
+- "Needs you" is the one filled, lit thing on the page. Green dot = working. Red = an error, P1 or a nearly full context.
+- Panes are clear with a rim of light. Blur only what floats over content (tab bar, toast, dialog backdrop).
+- The phone tab bar floats; lists end above it, and it is gone inside a chat.
+
 ## Year in review (Dec 20 – Jan 2)
 
 - Way in: `YearEntry` in the Butler chat tab, in the layout above the chat, never over it. One line once it has been seen. `reviewYear()` in `src/shared/year-review.ts` holds the dates.
 - First visit: page by page, ending on the overview. After that the overview opens at once.
-- One color for what counts: the accent. Gold stays for "waiting for you".
+- One color for what counts: the accent.
 - No commits (no R&D folder): no commit block, no 0, and the word does not appear.
 - Swear words carry a lock and stay on this Mac: not in the shared image, not in the text sent to Butler.
 - Posters (`YearShare.tsx`) are drawn at their real pixel size and saved from a page of their own, so their styles must work outside `.yr`.

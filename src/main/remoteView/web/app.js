@@ -8,6 +8,7 @@
     const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#i-' + name); s.append(u)
     return s
   }
+  const logo = cls => { const s = el('span', cls); s.append(icon('mark')); return s }
   const dot = state => el('i', 'dot ' + (state || 'off'))
   const initial = name => (name || '?').slice(0, 1).toUpperCase()
   const GROUPS = [['needs', 'Needs you'], ['working', 'Working'], ['idle', 'Idle'], ['off', 'Off']]
@@ -94,7 +95,7 @@
     const input = el('input'); input.inputMode = 'numeric'; input.autocomplete = 'one-time-code'; input.maxLength = 9; input.setAttribute('aria-label', 'Pairing code')
     const msg = el('p', 'err', err || ''); msg.setAttribute('role', 'alert')
     const btn = el('button', 'btn pri', 'Pair this device'); btn.type = 'submit'
-    box.append(el('div', 'logo big', 'H'), el('h1', '', 'Pair with Hive'), el('p', '', 'On your Mac: Hive › Settings › Remote View › Pair a device. ' + (inApp['X-Hive-App'] ? 'Type the 8 digits here. Scanning the QR code pairs Safari, not this app.' : 'Enter the code here.')), input, btn, msg)
+    box.append(logo('logo big'), el('h1', '', 'Pair with Hive'), el('p', '', 'On your Mac: Hive › Settings › Remote View › Pair a device. ' + (inApp['X-Hive-App'] ? 'Type the 8 digits here. Scanning the QR code pairs Safari, not this app.' : 'Enter the code here.')), input, btn, msg)
     box.onsubmit = e => { e.preventDefault(); void pair(input.value) }
     root.replaceChildren(box)
     input.focus()
@@ -295,7 +296,7 @@
   function build() {
     switches.length = 0
     const top = el('header', 'top')
-    const brand = el('a', 'brand'); brand.href = '#/'; brand.setAttribute('aria-label', 'Hive home'); brand.append(el('span', 'logo', 'H'), el('span', '', 'Hive'))
+    const brand = el('a', 'brand'); brand.href = '#/'; brand.setAttribute('aria-label', 'Hive home'); brand.append(logo('logo'), el('span', '', 'Hive'))
     const mac = el('div', 'mac'), pill = el('span', 'macpill'), live = el('i', 'live'), macName = el('b', '', '…'), mode = el('span', 'mode', 'Controlling'), status = el('span', 'status', 'Connecting')
     const host = el('code', 'host', location.host); host.title = 'This page’s address'
     status.setAttribute('role', 'status')
@@ -567,7 +568,7 @@
   const label = (text, link) => { const l = el('div', 'label', text); if (link) { const a = el('a', '', link[0]); a.href = link[1]; l.append(a) } return l }
 
   let showOff = false
-  // One comb cell per agent: honey = context used, amber = waits for you, violet edge = new reply.
+  // One comb cell per agent: honey = context used, filled violet-blue = waits for you, violet edge = new reply.
   function cell(a) {
     const b = el('a', 'cell ' + a.state + (a.agentId === 'butler' ? ' bt' : '') + (unread.has(a.agentId) ? ' new' : '')), t = el('span')
     b.href = agentHash(a.agentId)

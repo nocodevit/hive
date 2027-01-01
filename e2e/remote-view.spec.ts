@@ -61,10 +61,10 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   const tabs = phone.getByRole('navigation', { name: 'Tabs' })
   await expect(phone.getByRole('banner')).toContainText('Controlling', { timeout: 15000 })
   expect(phone.url()).not.toContain('pair')
-  // Header flush with the top, tab bar flush with the bottom, no page overflow.
+  // Header flush with the top, tab bar floating just above the bottom, no page overflow.
   const fit = () => phone.evaluate(() => ({ top: document.querySelector('header')!.getBoundingClientRect().top, over: document.documentElement.scrollHeight - innerHeight }))
   expect(await fit()).toEqual({ top: 0, over: 0 })
-  expect(await tabs.evaluate(n => innerHeight - n.getBoundingClientRect().bottom)).toBe(0)
+  expect(await tabs.evaluate(n => innerHeight - n.getBoundingClientRect().bottom)).toBe(10)
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'home.png') })
   await tabs.getByRole('link', { name: /Todos/ }).click()
   await expect(phone.getByRole('heading', { name: 'Todos' })).toBeVisible()
@@ -183,6 +183,20 @@ test('off by default; pair; list, summary and live chat; remove', async () => {
   await expect(phone.getByRole('region', { name: 'Chat' }).getByText('Here is the draft to check')).toBeInViewport({ ratio: 1 })
   if (process.env.RV_SHOTS) await phone.screenshot({ path: join(process.env.RV_SHOTS, 'tall-ask.png') })
   await phone.unroute('**/api/agents', withAsk)
+  // A long question on Home stays inside the screen, and who waits is lit (Butler too).
+  const home = await phone.context().newPage()
+  await home.setViewportSize({ width: 390, height: 844 })
+  await home.route('**/api/agents', async route => {
+    const j = await (await route.fetch()).json()
+    for (const a of j.agents) if (a.agentId !== 'a2') Object.assign(a, { state: 'needs', question: { requestId: 'q-' + a.agentId, questions: [{ question: 'Should the release go out today or wait for the review? '.repeat(4), header: 'Q', multiSelect: false, options: [{ label: 'Yes' }, { label: 'No' }] }] } })
+    await route.fulfill({ json: j })
+  })
+  await home.goto(BASE)
+  const waiting = home.getByRole('main').getByText(/Should the release go out/).first()
+  await expect(waiting).toBeVisible({ timeout: 15000 })
+  expect(await home.getByRole('main').evaluate(m => Math.max(...[...m.querySelectorAll('a, button')].map(n => n.getBoundingClientRect().right)))).toBeLessThanOrEqual(390)
+  if (process.env.RV_SHOTS) await home.screenshot({ path: join(process.env.RV_SHOTS, 'home-needs.png') })
+  await home.close()
   // Reading further up is kept when coming back to the chat.
   const chatNow = phone.getByRole('region', { name: 'Chat' })
   await expect(chatNow.getByText('Question 1?')).toBeHidden({ timeout: 10000 })
