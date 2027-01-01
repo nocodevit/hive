@@ -7,6 +7,21 @@ back-filled from git history at v1.7.28.
 
 ---
 
+## [2.53.0] — 2027-01-01
+
+##### Remote View
+
+- **A new look: Liquid Glass.** Clear panes over violet and blue light, dark and light. It follows your phone's or Mac's setting.
+- **No more yellow.** What needs you is now the one filled, glowing thing on the page. Green still means working.
+- **The phone tab bar floats**, and the Hive mark is at the top left on wide screens.
+- **Fixed:** on a phone, a long question on Home ran past the right edge of the screen.
+
+##### Look
+
+- **Softer hexagons everywhere**, with rounded corners: Your 2026, its saved images, and the Hive mark.
+
+---
+
 ## [2.52.0] — 2026-12-30
 
 ##### Your 2026 in Hive
